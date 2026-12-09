@@ -162,3 +162,64 @@ fn test_echo_multiple_comma_arguments() {
         "x-1-z",
     );
 }
+
+#[test]
+fn test_compound_assign_on_static_property() {
+    // Statement-level `self::$n op= x` / `ClassName::$n op= x` used to fall
+    // into the "read as statement" arm and silently no-op.
+    assert_output(
+        r#"<?php
+class Counter {
+    public static $n = 10;
+    public function bump() {
+        self::$n += 5;
+        Counter::$n *= 2;
+    }
+}
+$c = new Counter();
+$c->bump();
+echo Counter::$n;
+"#,
+        "30",
+    );
+}
+
+#[test]
+fn test_inc_dec_on_static_property() {
+    // Statement-level `self::$n++` / `ClassName::$n--` used to silently no-op.
+    assert_output(
+        r#"<?php
+class Counter {
+    public static $up = 0;
+    public static $down = 10;
+    public function tick() {
+        self::$up++;
+        Counter::$down--;
+    }
+}
+$c = new Counter();
+$c->tick();
+$c->tick();
+echo Counter::$up, "|", Counter::$down;
+"#,
+        "2|8",
+    );
+}
+
+#[test]
+fn test_inc_on_object_property_statement() {
+    // Statement-level `$obj->prop++` used to silently no-op.
+    assert_output(
+        r#"<?php
+class C {
+    public $p = 5;
+}
+$c = new C();
+$c->p++;
+$c->p += 2;
+$c->p--;
+echo $c->p;
+"#,
+        "7",
+    );
+}

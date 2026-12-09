@@ -43,6 +43,7 @@ fn is_type_hint(token: &Token) -> bool {
                 | "never"
                 | "self"
                 | "static"
+                | "parent"
                 | "iterable"
         );
     }

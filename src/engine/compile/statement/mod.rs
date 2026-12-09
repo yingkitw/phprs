@@ -661,6 +661,31 @@ fn compile_object_stmt(
         context.emit_opcode(Opcode::AssignObjProp, var_zval, member_zval, updated);
         let next = lexer.next_token()?;
         skip_semicolon(lexer, next)
+    } else if peek.token_type == TokenType::T_INC || peek.token_type == TokenType::T_DEC {
+        // Property increment/decrement: $var->prop++ / -- (statement context —
+        // the pre-op value is discarded)
+        let var_zval = crate::engine::vm::var_ref(var_name);
+        let cur_slot = context.alloc_temp();
+        context.emit_opcode(
+            Opcode::FetchObjProp,
+            clone_val(&var_zval),
+            clone_val(&member_zval),
+            temp_var_ref(cur_slot),
+        );
+        let one = crate::engine::facade::long_val(1);
+        let updated = super::expression::helpers::emit_binary_op(
+            context,
+            if peek.token_type == TokenType::T_INC {
+                Opcode::Add
+            } else {
+                Opcode::Sub
+            },
+            temp_var_ref(cur_slot),
+            one,
+        );
+        context.emit_opcode(Opcode::AssignObjProp, var_zval, member_zval, updated);
+        let next = lexer.next_token()?;
+        skip_semicolon(lexer, next)
     } else if token_is_punct(&peek, "[") {
         // Property dimension assignment: $var->prop['k'] = expr; $var->prop['a']['b'] = expr;
         let (keys, after_target) = parse_dim_assign_keys(lexer, context, peek)?;
@@ -707,6 +732,48 @@ fn compile_string_stmt(
                 let (value, after_value) = parse_expression(lexer, context)?;
                 context.emit_opcode(Opcode::AssignStaticProp, class_val, prop_zval, value);
                 skip_semicolon(lexer, after_value)
+            } else if let Some(bin_op) = compound_assign_opcode(&after.token_type) {
+                // Compound static property assignment: ClassName::$prop op= expr
+                let (value, after_value) = parse_expression(lexer, context)?;
+                let cur_slot = context.alloc_temp();
+                context.emit_opcode(
+                    Opcode::FetchStaticProp,
+                    clone_val(&class_val),
+                    clone_val(&prop_zval),
+                    temp_var_ref(cur_slot),
+                );
+                let updated = super::expression::helpers::emit_binary_op(
+                    context,
+                    bin_op,
+                    temp_var_ref(cur_slot),
+                    value,
+                );
+                context.emit_opcode(Opcode::AssignStaticProp, class_val, prop_zval, updated);
+                skip_semicolon(lexer, after_value)
+            } else if after.token_type == TokenType::T_INC || after.token_type == TokenType::T_DEC {
+                // Static property increment/decrement: ClassName::$prop++ / --
+                // (statement context — the pre-op value is discarded)
+                let cur_slot = context.alloc_temp();
+                context.emit_opcode(
+                    Opcode::FetchStaticProp,
+                    clone_val(&class_val),
+                    clone_val(&prop_zval),
+                    temp_var_ref(cur_slot),
+                );
+                let one = crate::engine::facade::long_val(1);
+                let updated = super::expression::helpers::emit_binary_op(
+                    context,
+                    if after.token_type == TokenType::T_INC {
+                        Opcode::Add
+                    } else {
+                        Opcode::Sub
+                    },
+                    temp_var_ref(cur_slot),
+                    one,
+                );
+                context.emit_opcode(Opcode::AssignStaticProp, class_val, prop_zval, updated);
+                let next = lexer.next_token()?;
+                skip_semicolon(lexer, next)
             } else {
                 // Static property read as statement (result ignored)
                 let slot = context.alloc_temp();
