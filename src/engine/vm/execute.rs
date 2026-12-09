@@ -77,6 +77,7 @@ fn init_dispatch_table() {
         table[Opcode::IsNotEqual as usize] = execute_is_not_equal;
         table[Opcode::IsSmaller as usize] = execute_is_smaller;
         table[Opcode::IsSmallerOrEqual as usize] = execute_is_smaller_or_equal;
+        table[Opcode::InstanceOf as usize] = execute_instance_of;
         table[Opcode::FeReset as usize] = execute_fe_reset;
         table[Opcode::FeFetch as usize] = execute_fe_fetch;
         table[Opcode::FetchStaticProp as usize] = execute_fetch_static_prop;
@@ -545,6 +546,6 @@ mod dispatch_table_tests {
         // The sentinel must be strictly greater than every real opcode so the
         // table size always covers all dispatchable indices. Update when a
         // new opcode is added (the compiler will point here).
-        assert_eq!(Opcode::COUNT, (Opcode::Yield as usize) + 1);
+        assert_eq!(Opcode::COUNT, (Opcode::InstanceOf as usize) + 1);
     }
 }

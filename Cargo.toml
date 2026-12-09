@@ -12,7 +12,12 @@ documentation = "https://docs.rs/phprs"
 keywords = ["php", "interpreter", "runtime", "compiler", "package-manager"]
 categories = ["command-line-utilities", "development-tools", "web-programming"]
 
-# Note: The binary is in the bin/phprs workspace member
+# The CLI sources live in bin/phprs (the phprs-cli workspace member); this
+# [[bin]] target compiles the same files so `cargo install --path .` works too.
+# Note: CARGO_PKG_VERSION inside the binary then reports the root version.
+[[bin]]
+name = "phprs"
+path = "bin/phprs/src/main.rs"
 
 [dependencies]
 # Core dependencies
@@ -27,7 +32,7 @@ tokio = { version = "1.0", features = ["full"] }
 reqwest = { version = "0.12", features = ["json", "blocking"] }
 toml = "0.8"
 semver = { version = "1.0", features = ["serde"] }
-zip = "0.6"
+zip = "9"
 tar = "0.4"
 flate2 = "1.0"
 sha2 = "0.10"

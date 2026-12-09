@@ -83,6 +83,7 @@ pub enum Opcode {
     UnsetObjProp = 74, // Unset object property (op1=obj, op2=prop name); calls __unset if defined
     UnsetDim = 75,     // Unset array element (op1=container var, op2=key)
     Yield = 76,        // Generator yield: op1=value to yield, result=temp for sent value
+    InstanceOf,        // instanceof: op1=subject, op2=target class name, result=bool
     /// Sentinel: one past the last real opcode (auto-numbered). Keep last,
     /// never dispatch on it. New opcodes go right above with no explicit
     /// discriminant and the dispatch table grows automatically.
@@ -215,6 +216,7 @@ pub fn get_opcode_name(opcode: Opcode) -> &'static str {
         Opcode::Spaceship => "SPACESHIP",
         Opcode::UnsetObjProp => "UNSET_OBJ_PROP",
         Opcode::UnsetDim => "UNSET_DIM",
+        Opcode::InstanceOf => "INSTANCEOF",
         _ => "UNKNOWN",
     }
 }

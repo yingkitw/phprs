@@ -5763,6 +5763,7 @@ pub fn dispatch_opcode(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRe
         Opcode::IsNotEqual => execute_is_not_equal(op, execute_data),
         Opcode::IsSmaller => execute_is_smaller(op, execute_data),
         Opcode::IsSmallerOrEqual => execute_is_smaller_or_equal(op, execute_data),
+        Opcode::InstanceOf => execute_instance_of(op, execute_data),
         _ => Ok(ExecResult::Continue),
     }
 }
@@ -5847,6 +5848,59 @@ pub fn execute_is_smaller_or_equal(
 }
 
 // --- Previously no-op opcodes, now wired to real handlers ---
+
+/// `InstanceOf` — `$subject instanceof Target` (op1=subject, op2=target class
+/// name, result=bool). Non-object subjects yield `false` (PHP semantics: no
+/// error). The target may be a bare class-name constant, a string variable,
+/// or another object (its class is used). `self`/`static`/`parent` resolve
+/// against the current method's class via `called_class` — outside a method
+/// they stay literal and simply never match.
+#[inline]
+pub fn execute_instance_of(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecResult, String> {
+    let subject = resolve_operand(&op.op1, execute_data);
+    let target_val = resolve_operand(&op.op2, execute_data);
+    let result = if let PhpValue::Object(ref obj) = subject.value {
+        let raw = match target_val.value {
+            PhpValue::String(ref s) => s.as_str().to_string(),
+            PhpValue::Object(ref t) => t.class_name.clone(),
+            _ => String::new(),
+        };
+        let target = resolve_instanceof_class_keyword(&raw, execute_data);
+        crate::engine::vm::class_hierarchy::is_a(
+            &execute_data.class_table,
+            &obj.class_name,
+            &target,
+        )
+    } else {
+        false
+    };
+    if let Some(slot) = result_slot(op) {
+        execute_data.set_temp(slot, make_bool(result));
+    }
+    Ok(ExecResult::Continue)
+}
+
+/// Resolve the `self` / `static` / `parent` class keywords for `instanceof`
+/// against the frame's `called_class`. Anything else passes through.
+fn resolve_instanceof_class_keyword(raw: &str, execute_data: &ExecuteData) -> String {
+    match raw {
+        "self" | "static" => execute_data
+            .called_class
+            .clone()
+            .unwrap_or_else(|| raw.to_string()),
+        "parent" => {
+            let Some(current) = &execute_data.called_class else {
+                return raw.to_string();
+            };
+            execute_data
+                .class_table
+                .get(current)
+                .and_then(|ce| ce.parent_name.clone())
+                .unwrap_or_else(|| raw.to_string())
+        }
+        _ => raw.to_string(),
+    }
+}
 
 /// `AssignObj` — assign a value to an object property (op1=obj, op2=prop name,
 /// result=value). This is the opcode-level form; the compiler currently emits

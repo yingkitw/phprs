@@ -285,7 +285,10 @@ fn is_a_inner(
     target: &str,
     visited: &mut Vec<String>,
 ) -> bool {
-    if class_name == target {
+    // Interfaces are stored under the `__interface_` key, so a target given
+    // as its display name ("Animal") must also match the keyed form.
+    let target_keyed = interface_key(target);
+    if class_name == target || class_name == target_keyed.as_str() {
         return true;
     }
     if visited.iter().any(|v| v == class_name) {
@@ -301,7 +304,7 @@ fn is_a_inner(
         return true;
     }
     for iface in &ce.interfaces {
-        if iface == target {
+        if iface.as_str() == target || iface.as_str() == target_keyed.as_str() {
             return true;
         }
         if is_a_inner(class_table, iface, target, visited) {

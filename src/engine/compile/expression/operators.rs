@@ -467,6 +467,7 @@ pub(crate) fn parse_comparison_expr_with_token(
                 | TokenType::T_IS_IDENTICAL
                 | TokenType::T_IS_NOT_IDENTICAL
                 | TokenType::T_SPACESHIP
+                | TokenType::T_INSTANCEOF
         ) || is_lt
             || is_gt;
         if !is_cmp {
@@ -487,6 +488,12 @@ pub(crate) fn parse_comparison_expr_with_token(
                 TokenType::T_IS_IDENTICAL => (Opcode::IsIdentical, false),
                 TokenType::T_IS_NOT_IDENTICAL => (Opcode::IsNotIdentical, false),
                 TokenType::T_SPACESHIP => (Opcode::Spaceship, false),
+                // instanceof: the RHS parses through the shift level — a bare
+                // class name compiles as a constant fetch (resolves to its own
+                // name as a string at runtime), a `$var`/object RHS carries
+                // the class name directly. Non-associative in PHP; chained
+                // uses here evaluate left-to-right instead of erroring.
+                TokenType::T_INSTANCEOF => (Opcode::InstanceOf, false),
                 _ => unreachable!(),
             }
         };
