@@ -32,6 +32,11 @@ pub struct CompileContext {
     /// `CompileContext`, so a `break` inside a function body can never
     /// resolve against a loop outside it.
     pub loop_stack: Vec<LoopContext>,
+    /// Defining class of the body being compiled (`self::` resolves to it).
+    /// Set when compiling class/trait/enum method bodies; `None` elsewhere.
+    pub current_class: Option<String>,
+    /// Parent of `current_class` (`parent::` resolves to it), when declared.
+    pub parent_class: Option<String>,
 }
 
 /// One enclosing loop while its body is being compiled.
@@ -61,6 +66,20 @@ impl CompileContext {
             yield_slot: None,
             is_generator: false,
             loop_stack: Vec::new(),
+            current_class: None,
+            parent_class: None,
+        }
+    }
+
+    /// Resolve a class reference for `::` access: `self` maps to the class
+    /// whose body is being compiled, `parent` to its declared parent. Any
+    /// other name (including `static`, which stays runtime-resolved for late
+    /// static binding) passes through unchanged.
+    pub(crate) fn resolve_class_ref(&self, name: &str) -> String {
+        match name {
+            "self" => self.current_class.clone().unwrap_or_else(|| name.to_string()),
+            "parent" => self.parent_class.clone().unwrap_or_else(|| name.to_string()),
+            _ => name.to_string(),
         }
     }
 

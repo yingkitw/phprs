@@ -598,6 +598,8 @@ fn parse_interface_body(
             params,
             op_array: method_context.take_op_array(),
         };
+        // Same closure-table merge as compile_class_method.
+        context.function_table.merge(method_context.function_table);
         method.op_array.variadic_param = variadic;
         method.op_array.ref_params = ref_flags;
         method.op_array.param_defaults = param_defaults;
@@ -757,6 +759,10 @@ fn compile_class_method(
     if let Some(ref f) = context.filename {
         method_context.set_filename(f);
     }
+    // `self::` / `parent::` inside the body resolve against the defining
+    // class (and its declared parent) — known at compile time.
+    method_context.current_class = Some(ce.name.clone());
+    method_context.parent_class = ce.parent_name.clone();
     // Promoted properties are assigned before any body statement runs:
     // emit `$this->prop = $param` ahead of the body ops.
     for i in &promoted_indices {
@@ -793,6 +799,10 @@ fn compile_class_method(
         params,
         op_array: method_context.take_op_array(),
     };
+    // Closures (and nested named functions) defined in the body were stored
+    // in method_context's own function table — merge them into the enclosing
+    // table so the VM can reach them at call time.
+    context.function_table.merge(method_context.function_table);
     method.op_array.variadic_param = variadic;
     method.op_array.ref_params = ref_flags;
     method.op_array.param_defaults = param_defaults;

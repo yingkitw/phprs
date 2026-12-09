@@ -305,6 +305,12 @@ fn parse_static_access(
     context: &mut CompileContext,
     class_val: Val,
 ) -> Result<(Val, Token), String> {
+    // `self` / `parent` resolve against the class being compiled; `static`
+    // passes through for runtime late-static-binding resolution.
+    let class_val = {
+        let raw = crate::engine::operators::zval_get_string(&class_val).as_str().to_string();
+        facade::string_val(context.resolve_class_ref(&raw).as_str())
+    };
     let member_token = lexer.next_token()?;
 
     // Handle static property access: ClassName::$prop or static::$prop

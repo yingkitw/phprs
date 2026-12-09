@@ -721,7 +721,8 @@ fn compile_string_stmt(
         skip_semicolon(lexer, after_token)
     } else if next.token_type == TokenType::T_PAAMAYIM_NEKUDOTAYIM {
         // Static access statement: ClassName::method() or ClassName::$prop = expr
-        let class_val = string_val(val);
+        // `self` / `parent` resolve against the class being compiled.
+        let class_val = string_val(context.resolve_class_ref(val).as_str());
         let member_token = lexer.next_token()?;
         if member_token.token_type == TokenType::T_VARIABLE {
             let prop_name = member_token.value.as_ref().unwrap().as_str();

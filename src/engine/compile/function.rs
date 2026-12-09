@@ -425,6 +425,10 @@ fn compile_closure_inner(
     let mut func_context = CompileContext::new();
     func_context.set_filename(context.filename.as_deref().unwrap_or(""));
     func_context.set_line(lineno);
+    // A closure keeps the enclosing method's class scope: `self::` /
+    // `parent::` inside the closure resolve to the same class.
+    func_context.current_class = context.current_class.clone();
+    func_context.parent_class = context.parent_class.clone();
     func_context.op_array.function_name = Some(closure_name.clone());
     func_context.op_array.vars = params
         .0
