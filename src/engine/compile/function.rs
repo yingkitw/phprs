@@ -50,16 +50,27 @@ fn is_type_hint(token: &Token) -> bool {
     token.token_type == TokenType::T_ARRAY || token.token_type == TokenType::T_CALLABLE
 }
 
+/// A promoted constructor parameter (`public string $name` inside
+/// `__construct`): the property visibility plus the `readonly` flag.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PromotedParam {
+    pub visibility: crate::engine::types::Visibility,
+    pub is_readonly: bool,
+}
+
 /// Parsed parameter list for a user-defined function: `param_names`,
 /// `variadic_param_name` (`...$rest`), `ref_flags` (pass-by-reference
-/// for each param), and `param_defaults` — one entry per parameter,
+/// for each param), `param_defaults` — one entry per parameter,
 /// `Some(val)` when the parameter was declared with a (compile-time
-/// constant) default value.
+/// constant) default value — and `promoted` (constructor property
+/// promotion), one entry per parameter: `Some(PromotedParam)` when the
+/// parameter carried a visibility modifier.
 pub(crate) type ParamList = (
     Vec<String>,
     Option<String>,
     Vec<bool>,
     Vec<Option<crate::engine::types::Val>>,
+    Vec<Option<PromotedParam>>,
 );
 
 /// Parse parameter list (the opening '(' has already been consumed)
@@ -70,14 +81,49 @@ pub(crate) fn parse_params(
     let mut params = Vec::new();
     let mut ref_flags = Vec::new();
     let mut param_defaults: Vec<Option<crate::engine::types::Val>> = Vec::new();
+    let mut promoted: Vec<Option<PromotedParam>> = Vec::new();
     let mut variadic = None;
     let mut current_token = lexer.next_token()?;
 
     if is_punct(&current_token, ")") {
-        return Ok((params, variadic, ref_flags, param_defaults));
+        return Ok((params, variadic, ref_flags, param_defaults, promoted));
     }
 
     loop {
+        // Constructor property promotion modifiers (PHP 8.0): visibility
+        // and `readonly` in either order, before the type hint.
+        let mut promoted_visibility: Option<crate::engine::types::Visibility> = None;
+        let mut promoted_readonly = false;
+        for _ in 0..2 {
+            match current_token.token_type {
+                TokenType::T_PUBLIC if promoted_visibility.is_none() => {
+                    promoted_visibility = Some(crate::engine::types::Visibility::Public);
+                    current_token = lexer.next_token()?;
+                }
+                TokenType::T_PROTECTED if promoted_visibility.is_none() => {
+                    promoted_visibility = Some(crate::engine::types::Visibility::Protected);
+                    current_token = lexer.next_token()?;
+                }
+                TokenType::T_PRIVATE if promoted_visibility.is_none() => {
+                    promoted_visibility = Some(crate::engine::types::Visibility::Private);
+                    current_token = lexer.next_token()?;
+                }
+                TokenType::T_READONLY if !promoted_readonly => {
+                    promoted_readonly = true;
+                    current_token = lexer.next_token()?;
+                }
+                _ => break,
+            }
+        }
+        if promoted_readonly && promoted_visibility.is_none() {
+            return Err(
+                "Cannot use readonly modifier on a non-promoted parameter".to_string(),
+            );
+        }
+        promoted.push(promoted_visibility.map(|visibility| PromotedParam {
+            visibility,
+            is_readonly: promoted_readonly,
+        }));
         // Skip nullable type hint: ?type
         if is_punct(&current_token, "?") {
             current_token = lexer.next_token()?;
@@ -125,6 +171,11 @@ pub(crate) fn parse_params(
         let param_name = current_token.value.as_ref().unwrap().as_str();
 
         if is_variadic {
+            if promoted.last().map(|p| p.is_some()).unwrap_or(false) {
+                return Err(
+                    "Cannot declare promoted property in a variadic parameter".to_string(),
+                );
+            }
             variadic = Some(param_name.to_string());
             params.push(param_name.to_string());
             ref_flags.push(is_ref);
@@ -166,9 +217,13 @@ pub(crate) fn parse_params(
         }
 
         current_token = lexer.next_token()?;
+        if is_punct(&current_token, ")") {
+            // PHP 8.0 trailing comma in a parameter list
+            break;
+        }
     }
 
-    Ok((params, variadic, ref_flags, param_defaults))
+    Ok((params, variadic, ref_flags, param_defaults, promoted))
 }
 
 /// Skip return type declaration after ')' if present: ): type
@@ -282,6 +337,11 @@ pub fn compile_function(lexer: &mut Lexer, context: &mut CompileContext) -> Resu
     }
 
     let params = parse_params(lexer, context)?;
+    if params.4.iter().any(|p| p.is_some()) {
+        return Err(format!(
+            "Cannot declare promoted property in function {function_name}() — promotion is only allowed in __construct"
+        ));
+    }
     let mut func_op_array =
         compile_function_body(lexer, context, function_name, name_token.lineno)?;
     // Store param names so the VM can bind arguments
@@ -323,6 +383,12 @@ fn compile_closure_inner(
     lineno: u32,
 ) -> Result<(Val, Token), String> {
     let params = parse_params(lexer, context)?;
+    if params.4.iter().any(|p| p.is_some()) {
+        return Err(
+            "Cannot declare promoted property in a closure — promotion is only allowed in __construct"
+                .to_string(),
+        );
+    }
 
     // After params, we may see: `: returnType`, `use (...)`, or `{`
     let mut next = lexer.next_token()?;

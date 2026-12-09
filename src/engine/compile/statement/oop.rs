@@ -535,7 +535,12 @@ fn parse_interface_body(
         if !token_is_punct(&open_paren, "(") {
             return Err("Expected '(' after method name".to_string());
         }
-        let (param_names, variadic, ref_flags, param_defaults) = parse_params(lexer, context)?;
+        let (param_names, variadic, ref_flags, param_defaults, promoted) = parse_params(lexer, context)?;
+        if promoted.iter().any(|p| p.is_some()) {
+            return Err(
+                "Cannot declare promoted property in an interface method".to_string(),
+            );
+        }
         let params: Vec<String> = param_names
             .iter()
             .map(|p| p.strip_prefix('$').unwrap_or(p).to_string())
@@ -702,11 +707,43 @@ fn compile_class_method(
         return Err("Expected '(' after method name".to_string());
     }
 
-    let (param_names, variadic, ref_flags, param_defaults) = parse_params(lexer, context)?;
+    let (param_names, variadic, ref_flags, param_defaults, promoted) = parse_params(lexer, context)?;
     let params: Vec<String> = param_names
         .iter()
         .map(|p| p.strip_prefix('$').unwrap_or(p).to_string())
         .collect();
+
+    // Constructor property promotion (PHP 8.0): a parameter with a visibility
+    // modifier declares a property that is assigned from the argument when
+    // the constructor runs. Only `__construct` may promote.
+    let promoted_indices: Vec<usize> = promoted
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| p.is_some().then_some(i))
+        .collect();
+    if !promoted_indices.is_empty() && method_name != "__construct" {
+        return Err(format!(
+            "Cannot declare promoted property in {}::{}() — promotion is only allowed in __construct",
+            ce.name, method_name
+        ));
+    }
+    for i in &promoted_indices {
+        let pp = promoted[*i].expect("checked Some above");
+        let prop_name = &params[*i];
+        let default = param_defaults[*i]
+            .clone()
+            .unwrap_or_else(crate::engine::facade::null_val);
+        ce.default_properties.insert(prop_name.clone(), default);
+        ce.property_flags.insert(
+            prop_name.clone(),
+            crate::engine::types::PropertyFlags {
+                visibility: pp.visibility,
+                is_static: false,
+                is_readonly: pp.is_readonly,
+                is_final: false,
+            },
+        );
+    }
 
     // Skip an optional return type (`): ?type`, unions/intersections included)
     // before the body — same handling as plain functions.
@@ -719,6 +756,17 @@ fn compile_class_method(
     let mut method_context = CompileContext::new();
     if let Some(ref f) = context.filename {
         method_context.set_filename(f);
+    }
+    // Promoted properties are assigned before any body statement runs:
+    // emit `$this->prop = $param` ahead of the body ops.
+    for i in &promoted_indices {
+        let prop_name = &params[*i];
+        method_context.emit_opcode(
+            crate::engine::vm::Opcode::AssignObjProp,
+            crate::engine::vm::var_ref("this"),
+            crate::engine::facade::string_val(prop_name),
+            crate::engine::vm::var_ref(prop_name),
+        );
     }
     let mut body_token = lexer.next_token()?;
     let mut brace_depth = 1;
