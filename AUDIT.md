@@ -507,3 +507,15 @@ All eight previously no-op opcodes now have dispatch handlers:
 - Clippy is down to **1 warning** (from ~210 at the 2026-07-25 audit).
 - TODO.md's ⚠️ honesty markers (scaffolding-only JIT, parse-only attributes, no-op handlers) are accurate as of this audit.
 - MEMORY.md is current and was consulted/updated in every loop iteration this week.
+
+### Fixes applied after this audit (same day, 2026-12-09)
+
+| Finding | Disposition |
+|---------|-------------|
+| #2 dead deps (`anyrepair`, `pulldown-cmark`) | **Fixed** — removed from root `Cargo.toml` |
+| #4 bin filename collision | **Fixed** — `bin/phprs` excluded from the workspace and made its own `[workspace]` root; the CLI compiles once via the root `[[bin]]`. Both install paths verified (`cargo install --path .` → 0.2.1; `cargo install --path bin/phprs` → standalone build OK). Build now at **0 warnings** |
+| #9 dual zip majors | **Fixed** — `bin/phprs` bumped to `zip = "9"` |
+| `cargo fmt` drift (carry-forward) | **Fixed** — `cargo fmt` applied; `cargo fmt -- --check` clean; full suite re-verified (760 passed) |
+| new `redundant_closure` surfaced by fmt | **Fixed** (`dispatch_handlers.rs:143`) |
+
+Post-fix verification: `cargo build --workspace` 0 warnings; `cargo test --workspace` 760 passed / 1 ignored / 0 failed (27 suites); `cargo clippy --workspace --all-targets` 1 pre-existing warning (`bind_call_args`); `cargo fmt -- --check` clean. Findings #1 (README metrics) were corrected during the audit itself. Remaining open: #3 (dispatch_handlers split), #5 carry-forwards, #6 hollow builtins, #7 silent static dispatch, #8 `(new X())->method()`.

@@ -256,7 +256,9 @@ pub fn execute_ex_returning(
 /// Resume execution from the current VM state (for Fiber resume).
 /// Unlike `execute_ex_returning`, this does NOT reset `current_op` or clone
 /// the op_array — it continues from wherever `execute_data.current_op` points.
-pub fn execute_ex_resume(execute_data: &mut ExecuteData) -> (PhpResult, Option<crate::engine::types::Val>) {
+pub fn execute_ex_resume(
+    execute_data: &mut ExecuteData,
+) -> (PhpResult, Option<crate::engine::types::Val>) {
     init_dispatch_table();
 
     // Use the op_array already installed in execute_data (set by the caller).
@@ -264,14 +266,23 @@ pub fn execute_ex_resume(execute_data: &mut ExecuteData) -> (PhpResult, Option<c
     let saved_try_stack = std::mem::take(&mut execute_data.try_stack);
 
     // Get a reference to the ops slice from the installed op_array.
-    let ops: Vec<Op> = execute_data.op_array.as_ref()
-        .map(|oa| oa.ops.iter().map(|op| Op::new(
-            op.opcode,
-            clone_val(&op.op1),
-            clone_val(&op.op2),
-            clone_val(&op.result),
-            op.extended_value,
-        )).collect())
+    let ops: Vec<Op> = execute_data
+        .op_array
+        .as_ref()
+        .map(|oa| {
+            oa.ops
+                .iter()
+                .map(|op| {
+                    Op::new(
+                        op.opcode,
+                        clone_val(&op.op1),
+                        clone_val(&op.op2),
+                        clone_val(&op.result),
+                        op.extended_value,
+                    )
+                })
+                .collect()
+        })
         .unwrap_or_default();
     let len = ops.len();
 

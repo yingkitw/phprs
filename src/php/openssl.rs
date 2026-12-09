@@ -5,7 +5,7 @@
 //! requires the `aes`/`cbc` crates which are not yet dependencies, so those
 //! functions return `None` until added.
 
-use sha2::{Digest, Sha256, Sha224, Sha384, Sha512};
+use sha2::{Digest, Sha224, Sha256, Sha384, Sha512};
 
 /// Compute a digest of `data` using `method`. Returns hex string (or raw
 /// bytes if `raw` is true). Returns `None` for unknown methods.

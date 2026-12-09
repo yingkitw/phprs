@@ -168,9 +168,9 @@ impl OptimizedArray {
     /// Optimize memory layout
     pub fn compact(&mut self) {
         // Remove deleted entries and compact memory
-        self.inner
-            .ar_data
-            .retain(|bucket| !matches!(bucket.val.get_type(), crate::engine::types::PhpType::Undef));
+        self.inner.ar_data.retain(|bucket| {
+            !matches!(bucket.val.get_type(), crate::engine::types::PhpType::Undef)
+        });
 
         self.inner.n_num_used = self.inner.ar_data.len() as u32;
         self.inner.n_num_of_elements = self.inner.n_num_used;

@@ -116,9 +116,7 @@ pub(crate) fn parse_params(
             }
         }
         if promoted_readonly && promoted_visibility.is_none() {
-            return Err(
-                "Cannot use readonly modifier on a non-promoted parameter".to_string(),
-            );
+            return Err("Cannot use readonly modifier on a non-promoted parameter".to_string());
         }
         promoted.push(promoted_visibility.map(|visibility| PromotedParam {
             visibility,
@@ -172,9 +170,7 @@ pub(crate) fn parse_params(
 
         if is_variadic {
             if promoted.last().map(|p| p.is_some()).unwrap_or(false) {
-                return Err(
-                    "Cannot declare promoted property in a variadic parameter".to_string(),
-                );
+                return Err("Cannot declare promoted property in a variadic parameter".to_string());
             }
             variadic = Some(param_name.to_string());
             params.push(param_name.to_string());

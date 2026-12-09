@@ -215,7 +215,10 @@ impl OpcodeCache {
     /// Check if value is constant
     fn is_constant(val: &crate::engine::types::Val) -> bool {
         use crate::engine::types::PhpValue;
-        matches!(&val.value, PhpValue::Long(_) | PhpValue::Double(_) | PhpValue::String(_))
+        matches!(
+            &val.value,
+            PhpValue::Long(_) | PhpValue::Double(_) | PhpValue::String(_)
+        )
     }
 
     /// Check if operation can be dead code eliminated

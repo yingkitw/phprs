@@ -22,13 +22,18 @@ pub fn execute_request(
         if method.is_empty() {
             client.post(url).body(body.to_string())
         } else {
-            client.request(reqwest::Method::from_bytes(method.as_bytes())
-                .unwrap_or(reqwest::Method::POST), url)
+            client
+                .request(
+                    reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::POST),
+                    url,
+                )
                 .body(body.to_string())
         }
     } else if !method.is_empty() {
-        client.request(reqwest::Method::from_bytes(method.as_bytes())
-            .unwrap_or(reqwest::Method::GET), url)
+        client.request(
+            reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::GET),
+            url,
+        )
     } else {
         client.get(url)
     };

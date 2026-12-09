@@ -303,10 +303,7 @@ pub fn execute_throwable_getter(class: &str, method: &str, obj_val: &Val) -> Opt
         "getprevious" => {
             Some(prop("previous").unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null)))
         }
-        "gettrace" => Some(Val::new(
-            PhpValue::Array(Box::default()),
-            PhpType::Array,
-        )),
+        "gettrace" => Some(Val::new(PhpValue::Array(Box::default()), PhpType::Array)),
         "gettraceasstring" => Some(Val::new(
             PhpValue::String(Box::new(crate::engine::string::string_init(
                 "#0 {main}",

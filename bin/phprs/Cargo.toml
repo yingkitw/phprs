@@ -38,7 +38,7 @@ tokio = { version = "1.0", features = ["full"] }
 semver = { version = "1.0", features = ["serde"] }
 
 # Archive handling
-zip = "0.6"
+zip = "9"
 tar = "0.4"
 flate2 = "1.0"
 
@@ -55,3 +55,8 @@ env_logger = "0.11"
 
 [dev-dependencies]
 tokio-test = "0.4"
+
+# Standalone workspace root: this package is excluded from the parent
+# workspace (its CLI sources are compiled by the parent's [[bin]] target),
+# but stays buildable on its own for `cargo install --path bin/phprs`.
+[workspace]

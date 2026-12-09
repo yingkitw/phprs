@@ -232,7 +232,12 @@ pub fn invoke_magic_method(
                 })
                 .collect();
             let param_names = magic.params.clone();
-            (ops, param_names, magic.op_array.variadic_param.clone(), magic.op_array.ref_params.clone())
+            (
+                ops,
+                param_names,
+                magic.op_array.variadic_param.clone(),
+                magic.op_array.ref_params.clone(),
+            )
         });
     let Some((ops, param_names, variadic_param, ref_params)) = method_data else {
         return Ok(None);
@@ -330,7 +335,12 @@ pub fn invoke_magic_method_with_this(
                 })
                 .collect();
             let param_names = magic.params.clone();
-            (ops, param_names, magic.op_array.variadic_param.clone(), magic.op_array.ref_params.clone())
+            (
+                ops,
+                param_names,
+                magic.op_array.variadic_param.clone(),
+                magic.op_array.ref_params.clone(),
+            )
         });
     let Some((ops, param_names, variadic_param, ref_params)) = method_data else {
         return Ok(MagicMethodResult {

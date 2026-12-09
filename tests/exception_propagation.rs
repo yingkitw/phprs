@@ -361,7 +361,8 @@ fn test_finally_runs_during_unwinding_then_caught_outer() {
 
 #[test]
 fn test_finally_runs_during_unwinding_uncaught() {
-    let (r, out) = run_php(r#"<?php
+    let (r, out) = run_php(
+        r#"<?php
         try {
             try {
                 throw new Exception("uncaught");
@@ -372,7 +373,9 @@ fn test_finally_runs_during_unwinding_uncaught() {
             echo "should not catch";
         }
         echo "should not reach";
-        "#).expect("run");
+        "#,
+    )
+    .expect("run");
     assert!(matches!(r, PhpResult::Failure), "should fail");
     assert!(out.contains("finally"), "finally must run: {out:?}");
     assert!(!out.contains("should not"), "should not print: {out:?}");

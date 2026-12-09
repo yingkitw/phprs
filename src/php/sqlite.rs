@@ -4,10 +4,10 @@
 //! in `dispatch_handlers.rs` routes `sqlite:` connections to this module.
 
 use rusqlite::Connection;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Global registry of SQLite connections by ID.
 static CONNECTIONS: OnceLock<Mutex<HashMap<usize, SqlitePdo>>> = OnceLock::new();
@@ -54,7 +54,8 @@ impl SqlitePdo {
             Connection::open_in_memory()
         } else {
             Connection::open(path)
-        }.map_err(|e| e.to_string())?;
+        }
+        .map_err(|e| e.to_string())?;
         Ok(Self {
             conn: Mutex::new(conn),
             last_insert_id: 0,
@@ -70,16 +71,19 @@ impl SqlitePdo {
         let col_names: Vec<String> = (0..col_count)
             .map(|i| stmt.column_name(i).unwrap_or_default().to_string())
             .collect();
-        let rows = stmt.query_map([], |row| {
-            let mut result = Vec::with_capacity(col_count);
-            for (i, name) in col_names.iter().enumerate() {
-                let val: String = row.get::<_, Option<String>>(i)
-                    .unwrap_or(None)
-                    .unwrap_or_default();
-                result.push((name.clone(), val));
-            }
-            Ok(result)
-        }).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                let mut result = Vec::with_capacity(col_count);
+                for (i, name) in col_names.iter().enumerate() {
+                    let val: String = row
+                        .get::<_, Option<String>>(i)
+                        .unwrap_or(None)
+                        .unwrap_or_default();
+                    result.push((name.clone(), val));
+                }
+                Ok(result)
+            })
+            .map_err(|e| e.to_string())?;
         let mut result = Vec::new();
         for row in rows {
             result.push(row.map_err(|e| e.to_string())?);
@@ -99,26 +103,32 @@ impl SqlitePdo {
     }
 
     /// Prepare and execute a statement with bound parameters.
-    pub fn prepare_execute(&mut self, sql: &str, params: &[String]) -> Result<Vec<Vec<(String, String)>>, String> {
+    pub fn prepare_execute(
+        &mut self,
+        sql: &str,
+        params: &[String],
+    ) -> Result<Vec<Vec<(String, String)>>, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
         let col_count = stmt.column_count();
         let col_names: Vec<String> = (0..col_count)
             .map(|i| stmt.column_name(i).unwrap_or_default().to_string())
             .collect();
-        let rusqlite_params: Vec<&dyn rusqlite::ToSql> = params.iter()
-            .map(|p| p as &dyn rusqlite::ToSql)
-            .collect();
-        let rows = stmt.query_map(rusqlite_params.as_slice(), |row| {
-            let mut result = Vec::with_capacity(col_count);
-            for (i, name) in col_names.iter().enumerate() {
-                let val: String = row.get::<_, Option<String>>(i)
-                    .unwrap_or(None)
-                    .unwrap_or_default();
-                result.push((name.clone(), val));
-            }
-            Ok(result)
-        }).map_err(|e| e.to_string())?;
+        let rusqlite_params: Vec<&dyn rusqlite::ToSql> =
+            params.iter().map(|p| p as &dyn rusqlite::ToSql).collect();
+        let rows = stmt
+            .query_map(rusqlite_params.as_slice(), |row| {
+                let mut result = Vec::with_capacity(col_count);
+                for (i, name) in col_names.iter().enumerate() {
+                    let val: String = row
+                        .get::<_, Option<String>>(i)
+                        .unwrap_or(None)
+                        .unwrap_or_default();
+                    result.push((name.clone(), val));
+                }
+                Ok(result)
+            })
+            .map_err(|e| e.to_string())?;
         let mut result = Vec::new();
         for row in rows {
             result.push(row.map_err(|e| e.to_string())?);
@@ -129,9 +139,8 @@ impl SqlitePdo {
     /// Execute a prepared statement that doesn't return rows (INSERT/UPDATE/DELETE).
     pub fn prepare_exec(&mut self, sql: &str, params: &[String]) -> Result<i64, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        let rusqlite_params: Vec<&dyn rusqlite::ToSql> = params.iter()
-            .map(|p| p as &dyn rusqlite::ToSql)
-            .collect();
+        let rusqlite_params: Vec<&dyn rusqlite::ToSql> =
+            params.iter().map(|p| p as &dyn rusqlite::ToSql).collect();
         let affected = conn.execute(sql, rusqlite_params.as_slice()).map_err(|e| {
             self.last_error = Some(e.to_string());
             e.to_string()

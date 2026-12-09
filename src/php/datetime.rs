@@ -285,7 +285,9 @@ pub fn timezone_offset(name: &str) -> i64 {
         "America/Anchorage" => -9 * 3600,
         "America/Sao_Paulo" | "America/Argentina/Buenos_Aires" => -3 * 3600,
         "Europe/London" | "Europe/Lisbon" | "Atlantic/Reykjavik" => 0,
-        "Europe/Paris" | "Europe/Berlin" | "Europe/Madrid" | "Europe/Rome" | "Europe/Amsterdam" => 3600,
+        "Europe/Paris" | "Europe/Berlin" | "Europe/Madrid" | "Europe/Rome" | "Europe/Amsterdam" => {
+            3600
+        }
         "Europe/Athens" | "Europe/Helsinki" | "Europe/Bucharest" => 2 * 3600,
         "Europe/Moscow" => 3 * 3600,
         "Asia/Dubai" => 4 * 3600,
@@ -293,7 +295,9 @@ pub fn timezone_offset(name: &str) -> i64 {
         "Asia/Kolkata" | "Asia/Calcutta" => 5 * 3600 + 1800,
         "Asia/Dhaka" | "Asia/Almaty" => 6 * 3600,
         "Asia/Bangkok" | "Asia/Jakarta" | "Asia/Ho_Chi_Minh" => 7 * 3600,
-        "Asia/Shanghai" | "Asia/Hong_Kong" | "Asia/Singapore" | "Asia/Taipei" | "Asia/Manila" => 8 * 3600,
+        "Asia/Shanghai" | "Asia/Hong_Kong" | "Asia/Singapore" | "Asia/Taipei" | "Asia/Manila" => {
+            8 * 3600
+        }
         "Asia/Tokyo" | "Asia/Seoul" => 9 * 3600,
         "Australia/Sydney" => 10 * 3600,
         "Pacific/Auckland" => 12 * 3600,
@@ -361,14 +365,18 @@ fn nth_sunday_of_month(year: i64, month: u32, n: u32) -> i64 {
 fn last_sunday_of_month(year: i64, month: u32) -> i64 {
     let days_in_month = days_in_month(year, month);
     let last_day_dow = day_of_week(year, month, days_in_month as u32);
-    
+
     days_in_month - last_day_dow
 }
 
 /// Day of week: 0=Sunday, 1=Monday, ..., 6=Saturday
 /// Uses Zeller's congruence (Gregorian calendar).
 fn day_of_week(year: i64, month: u32, day: u32) -> i64 {
-    let (y, m) = if month < 3 { (year - 1, month + 12) } else { (year, month) };
+    let (y, m) = if month < 3 {
+        (year - 1, month + 12)
+    } else {
+        (year, month)
+    };
     let k = y % 100;
     let j = y / 100;
     let h = (day as i64 + (13 * (m as i64 + 1)) / 5 + k + k / 4 + j / 4 - 2 * j) % 7;
@@ -381,7 +389,13 @@ fn days_in_month(year: i64, month: u32) -> i64 {
     match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
-        2 => if is_leap_year(year) { 29 } else { 28 },
+        2 => {
+            if is_leap_year(year) {
+                29
+            } else {
+                28
+            }
+        }
         _ => 30,
     }
 }
@@ -391,12 +405,30 @@ fn days_in_month(year: i64, month: u32) -> i64 {
 pub fn timezone_offset_at(name: &str, timestamp: i64) -> i64 {
     // Non-DST zones: return standard offset
     let non_dst_zones = [
-        "UTC", "Z", "GMT", "Asia/Tokyo", "Asia/Seoul", "Asia/Shanghai",
-        "Asia/Hong_Kong", "Asia/Singapore", "Asia/Taipei", "Asia/Manila",
-        "Asia/Karachi", "Asia/Kolkata", "Asia/Calcutta", "Asia/Dhaka",
-        "Asia/Almaty", "Asia/Bangkok", "Asia/Jakarta", "Asia/Ho_Chi_Minh",
-        "Asia/Dubai", "Australia/Brisbane", "Pacific/Honolulu",
-        "America/Phoenix", "America/Argentina/Buenos_Aires", "Atlantic/Reykjavik",
+        "UTC",
+        "Z",
+        "GMT",
+        "Asia/Tokyo",
+        "Asia/Seoul",
+        "Asia/Shanghai",
+        "Asia/Hong_Kong",
+        "Asia/Singapore",
+        "Asia/Taipei",
+        "Asia/Manila",
+        "Asia/Karachi",
+        "Asia/Kolkata",
+        "Asia/Calcutta",
+        "Asia/Dhaka",
+        "Asia/Almaty",
+        "Asia/Bangkok",
+        "Asia/Jakarta",
+        "Asia/Ho_Chi_Minh",
+        "Asia/Dubai",
+        "Australia/Brisbane",
+        "Pacific/Honolulu",
+        "America/Phoenix",
+        "America/Argentina/Buenos_Aires",
+        "Atlantic/Reykjavik",
         "Europe/Moscow",
     ];
     if non_dst_zones.contains(&name) || name.is_empty() {
@@ -408,33 +440,67 @@ pub fn timezone_offset_at(name: &str, timestamp: i64) -> i64 {
     }
     // US DST zones
     if matches!(name, "America/New_York" | "America/Detroit") {
-        return if is_us_dst(timestamp) { -4 * 3600 } else { -5 * 3600 };
+        return if is_us_dst(timestamp) {
+            -4 * 3600
+        } else {
+            -5 * 3600
+        };
     }
     if matches!(name, "America/Chicago" | "America/Winnipeg") {
-        return if is_us_dst(timestamp) { -5 * 3600 } else { -6 * 3600 };
+        return if is_us_dst(timestamp) {
+            -5 * 3600
+        } else {
+            -6 * 3600
+        };
     }
     if matches!(name, "America/Denver") {
-        return if is_us_dst(timestamp) { -6 * 3600 } else { -7 * 3600 };
+        return if is_us_dst(timestamp) {
+            -6 * 3600
+        } else {
+            -7 * 3600
+        };
     }
     if matches!(name, "America/Los_Angeles" | "America/Vancouver") {
-        return if is_us_dst(timestamp) { -7 * 3600 } else { -8 * 3600 };
+        return if is_us_dst(timestamp) {
+            -7 * 3600
+        } else {
+            -8 * 3600
+        };
     }
     if matches!(name, "America/Anchorage") {
-        return if is_us_dst(timestamp) { -8 * 3600 } else { -9 * 3600 };
+        return if is_us_dst(timestamp) {
+            -8 * 3600
+        } else {
+            -9 * 3600
+        };
     }
     // EU DST zones
     if matches!(name, "Europe/London" | "Europe/Lisbon") {
         return if is_eu_dst(timestamp) { 3600 } else { 0 };
     }
-    if matches!(name, "Europe/Paris" | "Europe/Berlin" | "Europe/Madrid" | "Europe/Rome" | "Europe/Amsterdam") {
+    if matches!(
+        name,
+        "Europe/Paris" | "Europe/Berlin" | "Europe/Madrid" | "Europe/Rome" | "Europe/Amsterdam"
+    ) {
         return if is_eu_dst(timestamp) { 2 * 3600 } else { 3600 };
     }
-    if matches!(name, "Europe/Athens" | "Europe/Helsinki" | "Europe/Bucharest") {
-        return if is_eu_dst(timestamp) { 3 * 3600 } else { 2 * 3600 };
+    if matches!(
+        name,
+        "Europe/Athens" | "Europe/Helsinki" | "Europe/Bucharest"
+    ) {
+        return if is_eu_dst(timestamp) {
+            3 * 3600
+        } else {
+            2 * 3600
+        };
     }
     // Australia/Sydney: Southern Hemisphere DST (October to April)
     if matches!(name, "Australia/Sydney") {
-        return if is_aus_dst(timestamp) { 11 * 3600 } else { 10 * 3600 };
+        return if is_aus_dst(timestamp) {
+            11 * 3600
+        } else {
+            10 * 3600
+        };
     }
     // Fallback: standard offset
     timezone_offset(name)

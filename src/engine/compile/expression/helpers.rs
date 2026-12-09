@@ -308,7 +308,9 @@ fn parse_static_access(
     // `self` / `parent` resolve against the class being compiled; `static`
     // passes through for runtime late-static-binding resolution.
     let class_val = {
-        let raw = crate::engine::operators::zval_get_string(&class_val).as_str().to_string();
+        let raw = crate::engine::operators::zval_get_string(&class_val)
+            .as_str()
+            .to_string();
         facade::string_val(context.resolve_class_ref(&raw).as_str())
     };
     let member_token = lexer.next_token()?;
@@ -585,41 +587,41 @@ pub(crate) fn compile_new_obj(
     };
 
     // Emit the __construct dispatch — ALWAYS, even with zero arguments. PHP
-// invokes `new B()`'s zero-arg constructor too; skipping it silently never
-// ran side-effecting constructors. Classes without a __construct are fine:
-// DoMethodCall's not-found path just stores null and continues.
-let obj_temp = temp_var_ref(slot);
-context.emit_opcode(
-    Opcode::InitMethodCall,
-    crate::engine::facade::clone_val(&obj_temp),
-    facade::string_val("__construct"),
-    facade::null_val(),
-);
+    // invokes `new B()`'s zero-arg constructor too; skipping it silently never
+    // ran side-effecting constructors. Classes without a __construct are fine:
+    // DoMethodCall's not-found path just stores null and continues.
+    let obj_temp = temp_var_ref(slot);
+    context.emit_opcode(
+        Opcode::InitMethodCall,
+        crate::engine::facade::clone_val(&obj_temp),
+        facade::string_val("__construct"),
+        facade::null_val(),
+    );
 
-// Emit SendVal for each argument (if any)
-for arg in args {
-    context.emit_opcode(Opcode::SendVal, arg, facade::null_val(), facade::null_val());
-}
+    // Emit SendVal for each argument (if any)
+    for arg in args {
+        context.emit_opcode(Opcode::SendVal, arg, facade::null_val(), facade::null_val());
+    }
 
-// Emit DoMethodCall for __construct
-let construct_slot = context.alloc_temp();
-context.emit_opcode(
-    Opcode::DoMethodCall,
-    facade::string_val("__construct"),
-    obj_temp,
-    temp_var_ref(construct_slot),
-);
+    // Emit DoMethodCall for __construct
+    let construct_slot = context.alloc_temp();
+    context.emit_opcode(
+        Opcode::DoMethodCall,
+        facade::string_val("__construct"),
+        obj_temp,
+        temp_var_ref(construct_slot),
+    );
 
-// The token to hand back to the caller: if an argument-paren group was
-// present it has been consumed, so advance; otherwise `peek` is still the
-// unconsumed token (it may be the `)` of an enclosing group, as in
-// `$x = (new C);`).
-let after = if token_is_punct(&peek, "(") {
-    lexer.next_token()?
-} else {
-    peek
-};
-Ok((temp_var_ref(slot), after))
+    // The token to hand back to the caller: if an argument-paren group was
+    // present it has been consumed, so advance; otherwise `peek` is still the
+    // unconsumed token (it may be the `)` of an enclosing group, as in
+    // `$x = (new C);`).
+    let after = if token_is_punct(&peek, "(") {
+        lexer.next_token()?
+    } else {
+        peek
+    };
+    Ok((temp_var_ref(slot), after))
 }
 
 /// Compile `clone $obj` — emits CloneObj opcode

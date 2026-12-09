@@ -287,8 +287,7 @@ fn check_interface_contract(context: &CompileContext, ce: &ClassEntry) -> Result
             if class_or_ancestor_has_method(context, ce, &method_name) {
                 continue;
             }
-            let iface_name =
-                crate::engine::vm::class_hierarchy::interface_display_name(iface_key);
+            let iface_name = crate::engine::vm::class_hierarchy::interface_display_name(iface_key);
             return Err(format!(
                 "Class {} contains 1 abstract method and must therefore be declared abstract or implement the remaining methods ({}::{})",
                 ce.name, iface_name, method_name
@@ -535,11 +534,10 @@ fn parse_interface_body(
         if !token_is_punct(&open_paren, "(") {
             return Err("Expected '(' after method name".to_string());
         }
-        let (param_names, variadic, ref_flags, param_defaults, promoted) = parse_params(lexer, context)?;
+        let (param_names, variadic, ref_flags, param_defaults, promoted) =
+            parse_params(lexer, context)?;
         if promoted.iter().any(|p| p.is_some()) {
-            return Err(
-                "Cannot declare promoted property in an interface method".to_string(),
-            );
+            return Err("Cannot declare promoted property in an interface method".to_string());
         }
         let params: Vec<String> = param_names
             .iter()
@@ -709,7 +707,8 @@ fn compile_class_method(
         return Err("Expected '(' after method name".to_string());
     }
 
-    let (param_names, variadic, ref_flags, param_defaults, promoted) = parse_params(lexer, context)?;
+    let (param_names, variadic, ref_flags, param_defaults, promoted) =
+        parse_params(lexer, context)?;
     let params: Vec<String> = param_names
         .iter()
         .map(|p| p.strip_prefix('$').unwrap_or(p).to_string())

@@ -9,7 +9,7 @@ pub(crate) mod oop;
 
 use super::context::CompileContext;
 use super::control_flow::{
-    compile_do_while, compile_for, compile_foreach, compile_if, compile_break, compile_continue,
+    compile_break, compile_continue, compile_do_while, compile_for, compile_foreach, compile_if,
     compile_switch, compile_throw, compile_try_catch, compile_while,
 };
 use super::expression::helpers::token_is_punct;
@@ -1202,12 +1202,7 @@ fn compile_yield(lexer: &mut Lexer, context: &mut CompileContext) -> Result<Toke
             crate::engine::compile::expression::parse_expression(lexer, context)?;
         let result = crate::engine::vm::temp_var_ref(context.alloc_temp());
         // op1 = value, op2 = key (Yield opcode stores key in op2)
-        context.emit_opcode(
-            Opcode::Yield,
-            value_expr,
-            first_expr,
-            result,
-        );
+        context.emit_opcode(Opcode::Yield, value_expr, first_expr, result);
         return skip_semicolon(lexer, after2);
     }
     let result = crate::engine::vm::temp_var_ref(context.alloc_temp());

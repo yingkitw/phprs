@@ -457,8 +457,7 @@ fn compile_break_or_continue(
     let jmp_z1 = zero_val();
     let jmp_z2 = zero_val();
     let jmp_r = zero_val();
-    let jmp_index =
-        context.emit_opcode_with_index(Opcode::Jmp, jmp_z1, jmp_z2, jmp_r);
+    let jmp_index = context.emit_opcode_with_index(Opcode::Jmp, jmp_z1, jmp_z2, jmp_r);
     match resolution {
         Resolution::BreakFixup => {
             context.loop_stack[slot].break_fixups.push(jmp_index);
@@ -641,9 +640,7 @@ pub fn compile_try_catch(lexer: &mut Lexer, context: &mut CompileContext) -> Res
     // If there's a finally, route the try-body exit and catch-body exits
     // through the finally block (PHP semantics: finally always runs).
     let skip_target = context.current_op_index() as u32;
-    let exit_target = finally_begin_index
-        .map(|i| i as u32)
-        .unwrap_or(skip_target);
+    let exit_target = finally_begin_index.map(|i| i as u32).unwrap_or(skip_target);
     context.update_jump_target(skip_jmp_index, exit_target);
     for &cj in &pending_catch_jmps {
         context.update_jump_target(cj, exit_target);
@@ -754,21 +751,13 @@ pub fn compile_switch(lexer: &mut Lexer, context: &mut CompileContext) -> Result
                     clone_val(&cmp_ref),
                 );
                 let jnz_z = zero_val();
-                let jnz_index = context.emit_opcode_with_index(
-                    Opcode::JmpNZ,
-                    cmp_ref,
-                    jnz_z,
-                    zero_val(),
-                );
+                let jnz_index =
+                    context.emit_opcode_with_index(Opcode::JmpNZ, cmp_ref, jnz_z, zero_val());
                 body_start_fixups.push(jnz_index);
                 // No match: continue with the next case test (or, at switch
                 // end, the default body / after_switch).
-                let nomatch = context.emit_opcode_with_index(
-                    Opcode::Jmp,
-                    zero_val(),
-                    zero_val(),
-                    zero_val(),
-                );
+                let nomatch =
+                    context.emit_opcode_with_index(Opcode::Jmp, zero_val(), zero_val(), zero_val());
                 nomatch_fixups.push(nomatch);
             } else {
                 // default:
@@ -784,8 +773,10 @@ pub fn compile_switch(lexer: &mut Lexer, context: &mut CompileContext) -> Result
             // Parse statements until the next case/default/'}'.
             current_token = lexer.next_token()?;
             let mut first_stmt = true;
-            while !matches!(current_token.token_type, TokenType::T_CASE | TokenType::T_DEFAULT)
-                && !token_is_punct(&current_token, "}")
+            while !matches!(
+                current_token.token_type,
+                TokenType::T_CASE | TokenType::T_DEFAULT
+            ) && !token_is_punct(&current_token, "}")
                 && current_token.token_type != TokenType::T_EOF
             {
                 if first_stmt {
@@ -805,18 +796,18 @@ pub fn compile_switch(lexer: &mut Lexer, context: &mut CompileContext) -> Result
             // wants — so it joins body_start_fixups (patched when the next
             // body's first statement begins, or to after_switch at the end).
             if !token_is_punct(&current_token, "}")
-                && !matches!(current_token.token_type, TokenType::T_CASE | TokenType::T_DEFAULT)
+                && !matches!(
+                    current_token.token_type,
+                    TokenType::T_CASE | TokenType::T_DEFAULT
+                )
             {
                 return Err("Unexpected end of switch case body".to_string());
             }
-            let fallthrough = context.emit_opcode_with_index(
-                Opcode::Jmp,
-                zero_val(),
-                zero_val(),
-                zero_val(),
-            );
+            let fallthrough =
+                context.emit_opcode_with_index(Opcode::Jmp, zero_val(), zero_val(), zero_val());
             body_start_fixups.push(fallthrough);
-            continue;        }
+            continue;
+        }
 
         if closing {
             break;

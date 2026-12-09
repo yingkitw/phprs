@@ -7,7 +7,7 @@
 
 use phprs::engine::compile::compile_string_with_functions;
 use phprs::engine::types::PhpResult;
-use phprs::engine::vm::{execute_ex, ExecuteData};
+use phprs::engine::vm::{ExecuteData, execute_ex};
 use std::sync::Arc;
 
 /// Compile (with optimization passes applied) and run a PHP code string,
@@ -36,7 +36,10 @@ echo "a" . "b" . (1 + 2);    // ab3
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert_eq!(out, "14|2.5|5|ab3");
 }
 
@@ -50,7 +53,10 @@ var_dump("x" <=> "y");
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert!(out.contains("bool(true)"), "got: {out:?}");
     assert!(out.contains("int(-1)"), "got: {out:?}");
 }
@@ -74,7 +80,10 @@ echo f();
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert_eq!(out, "ok");
 }
 
@@ -104,7 +113,10 @@ echo "|{$sum}";
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert_eq!(out, "60|0|10");
 }
 
@@ -129,7 +141,10 @@ try {
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert_eq!(out, "safe|boom|cleaned");
 }
 
@@ -144,7 +159,10 @@ echo array_reduce([1, 2, 3], function ($c, $i) { return $c + 10 * $i; }, 0);
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert_eq!(out, "55|60");
 }
 
@@ -167,7 +185,10 @@ echo $total;
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert_eq!(out, "6");
 }
 
@@ -184,7 +205,10 @@ echo 3 ** 2;
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert_eq!(out, "two|pos|9");
 }
 
@@ -199,7 +223,10 @@ echo "after-loop";
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert_eq!(out, "else-taken|after-loop");
 }
 
@@ -214,6 +241,9 @@ echo MY_CONST + 1;
 "#,
     )
     .expect("run");
-    assert!(matches!(r, PhpResult::Success), "result: {r:?}, out: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "result: {r:?}, out: {out:?}"
+    );
     assert_eq!(out, "42");
 }

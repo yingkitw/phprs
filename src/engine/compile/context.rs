@@ -77,8 +77,14 @@ impl CompileContext {
     /// static binding) passes through unchanged.
     pub(crate) fn resolve_class_ref(&self, name: &str) -> String {
         match name {
-            "self" => self.current_class.clone().unwrap_or_else(|| name.to_string()),
-            "parent" => self.parent_class.clone().unwrap_or_else(|| name.to_string()),
+            "self" => self
+                .current_class
+                .clone()
+                .unwrap_or_else(|| name.to_string()),
+            "parent" => self
+                .parent_class
+                .clone()
+                .unwrap_or_else(|| name.to_string()),
             _ => name.to_string(),
         }
     }

@@ -2405,18 +2405,14 @@ pub(crate) fn execute_builtin_function(
                 {
                     // Build a temporary object with the array entries as
                     // properties, then serialize it.
-                    let mut tmp_obj =
-                        crate::engine::types::PhpObject::new(&obj.class_name);
+                    let mut tmp_obj = crate::engine::types::PhpObject::new(&obj.class_name);
                     for bucket in &arr.ar_data {
                         let key = bucket.key.as_ref().map(|s| s.as_str().to_string());
                         if let Some(k) = key {
                             tmp_obj.properties.insert(k, clone_val(&bucket.val));
                         }
                     }
-                    let tmp_val = Val::new(
-                        PhpValue::Object(Box::new(tmp_obj)),
-                        PhpType::Object,
-                    );
+                    let tmp_val = Val::new(PhpValue::Object(Box::new(tmp_obj)), PhpType::Object);
                     return crate::php::serialize::php_serialize(&[tmp_val]).map(Some);
                 }
             }
@@ -2442,10 +2438,7 @@ pub(crate) fn execute_builtin_function(
                         0,
                     );
                 }
-                let data_val = Val::new(
-                    PhpValue::Array(Box::new(data_arr)),
-                    PhpType::Array,
-                );
+                let data_val = Val::new(PhpValue::Array(Box::new(data_arr)), PhpType::Array);
                 let mr = super::callable::invoke_magic_method_with_this(
                     _execute_data,
                     &result,
@@ -2969,28 +2962,61 @@ pub(crate) fn execute_builtin_function(
         }
 
         // --- ctype functions ---
-        "ctype_alnum" => Ok(Some(bool_val(require_string_arg(args, "ctype_alnum")?
-            .chars().all(|c| c.is_ascii_alphanumeric())))),
-        "ctype_alpha" => Ok(Some(bool_val(require_string_arg(args, "ctype_alpha")?
-            .chars().all(|c| c.is_ascii_alphabetic())))),
-        "ctype_digit" => Ok(Some(bool_val(require_string_arg(args, "ctype_digit")?
-            .chars().all(|c| c.is_ascii_digit())))),
-        "ctype_lower" => Ok(Some(bool_val(require_string_arg(args, "ctype_lower")?
-            .chars().all(|c| c.is_ascii_lowercase())))),
-        "ctype_upper" => Ok(Some(bool_val(require_string_arg(args, "ctype_upper")?
-            .chars().all(|c| c.is_ascii_uppercase())))),
-        "ctype_space" => Ok(Some(bool_val(require_string_arg(args, "ctype_space")?
-            .chars().all(|c| c.is_ascii_whitespace())))),
-        "ctype_punct" => Ok(Some(bool_val(require_string_arg(args, "ctype_punct")?
-            .chars().all(|c| c.is_ascii_punctuation())))),
-        "ctype_print" => Ok(Some(bool_val(require_string_arg(args, "ctype_print")?
-            .chars().all(|c| c.is_ascii_graphic() || c == ' ')))),
-        "ctype_graph" => Ok(Some(bool_val(require_string_arg(args, "ctype_graph")?
-            .chars().all(|c| c.is_ascii_graphic())))),
-        "ctype_cntrl" => Ok(Some(bool_val(require_string_arg(args, "ctype_cntrl")?
-            .chars().all(|c| c.is_ascii_control())))),
-        "ctype_xdigit" => Ok(Some(bool_val(require_string_arg(args, "ctype_xdigit")?
-            .chars().all(|c| c.is_ascii_hexdigit())))),
+        "ctype_alnum" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_alnum")?
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric()),
+        ))),
+        "ctype_alpha" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_alpha")?
+                .chars()
+                .all(|c| c.is_ascii_alphabetic()),
+        ))),
+        "ctype_digit" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_digit")?
+                .chars()
+                .all(|c| c.is_ascii_digit()),
+        ))),
+        "ctype_lower" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_lower")?
+                .chars()
+                .all(|c| c.is_ascii_lowercase()),
+        ))),
+        "ctype_upper" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_upper")?
+                .chars()
+                .all(|c| c.is_ascii_uppercase()),
+        ))),
+        "ctype_space" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_space")?
+                .chars()
+                .all(|c| c.is_ascii_whitespace()),
+        ))),
+        "ctype_punct" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_punct")?
+                .chars()
+                .all(|c| c.is_ascii_punctuation()),
+        ))),
+        "ctype_print" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_print")?
+                .chars()
+                .all(|c| c.is_ascii_graphic() || c == ' '),
+        ))),
+        "ctype_graph" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_graph")?
+                .chars()
+                .all(|c| c.is_ascii_graphic()),
+        ))),
+        "ctype_cntrl" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_cntrl")?
+                .chars()
+                .all(|c| c.is_ascii_control()),
+        ))),
+        "ctype_xdigit" => Ok(Some(bool_val(
+            require_string_arg(args, "ctype_xdigit")?
+                .chars()
+                .all(|c| c.is_ascii_hexdigit()),
+        ))),
 
         // --- filter functions ---
         "filter_var" => {
@@ -3009,47 +3035,85 @@ pub(crate) fn execute_builtin_function(
             // Simplified: returns null (no real input streams in CLI mode)
             Ok(Some(null_val()))
         }
-        "filter_has_var" => {
-            Ok(Some(bool_val(false)))
-        }
-        "filter_id" => {
-            Ok(Some(null_val()))
-        }
+        "filter_has_var" => Ok(Some(bool_val(false))),
+        "filter_id" => Ok(Some(null_val())),
         "filter_list" => {
             let mut arr = crate::engine::types::PhpArray::new();
             let filters = [
-                "int", "boolean", "float", "validate_regexp", "validate_url",
-                "validate_email", "validate_ip", "string", "stripped", "encoded",
-                "special_chars", "unsafe_raw", "email", "url", "number_int",
-                "number_float", "magic_quotes", "callback",
+                "int",
+                "boolean",
+                "float",
+                "validate_regexp",
+                "validate_url",
+                "validate_email",
+                "validate_ip",
+                "string",
+                "stripped",
+                "encoded",
+                "special_chars",
+                "unsafe_raw",
+                "email",
+                "url",
+                "number_int",
+                "number_float",
+                "magic_quotes",
+                "callback",
             ];
             for (i, f) in filters.iter().enumerate() {
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut arr, None, i as u64, string_val(f), 0);
+                    &mut arr,
+                    None,
+                    i as u64,
+                    string_val(f),
+                    0,
+                );
             }
-            Ok(Some(Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array)))
+            Ok(Some(Val::new(
+                PhpValue::Array(Box::new(arr)),
+                PhpType::Array,
+            )))
         }
 
         // --- Additional string functions ---
         "str_word_count" => {
             let s = require_string_arg(args, "str_word_count")?;
-            let format = if args.len() > 1 { crate::engine::operators::zval_get_long(&args[1]) as i32 } else { 0 };
+            let format = if args.len() > 1 {
+                crate::engine::operators::zval_get_long(&args[1]) as i32
+            } else {
+                0
+            };
             let words: Vec<&str> = s.split_whitespace().collect();
             if format == 0 {
-                Ok(Some(Val::new(PhpValue::Long(words.len() as i64), PhpType::Long)))
+                Ok(Some(Val::new(
+                    PhpValue::Long(words.len() as i64),
+                    PhpType::Long,
+                )))
             } else if format == 1 {
                 let mut arr = crate::engine::types::PhpArray::new();
                 for (i, w) in words.iter().enumerate() {
                     let _ = crate::engine::hash::hash_add_or_update(
-                        &mut arr, None, i as u64, string_val(w), 0);
+                        &mut arr,
+                        None,
+                        i as u64,
+                        string_val(w),
+                        0,
+                    );
                 }
-                Ok(Some(Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array)))
+                Ok(Some(Val::new(
+                    PhpValue::Array(Box::new(arr)),
+                    PhpType::Array,
+                )))
             } else {
-                Ok(Some(Val::new(PhpValue::Long(words.len() as i64), PhpType::Long)))
+                Ok(Some(Val::new(
+                    PhpValue::Long(words.len() as i64),
+                    PhpType::Long,
+                )))
             }
         }
         "strcoll" => {
-            if args.len() < 2 { return Err("strcoll() expects 2 arguments".into()); }
+            if args.len() < 2 {
+                return Err("strcoll() expects 2 arguments".into());
+            }
             let a = crate::engine::operators::zval_get_string(&args[0]);
             let b = crate::engine::operators::zval_get_string(&args[1]);
             Ok(Some(long_val(a.as_str().cmp(b.as_str()) as i64)))
@@ -3063,20 +3127,25 @@ pub(crate) fn execute_builtin_function(
                     if let Some(&next) = chars.peek() {
                         if next == '\n' || next == '\r' {
                             chars.next();
-                            if next == '\r' && let Some(&'\n') = chars.peek() { chars.next(); }
+                            if next == '\r'
+                                && let Some(&'\n') = chars.peek()
+                            {
+                                chars.next();
+                            }
                             continue;
                         }
                         if next.is_ascii_hexdigit() {
                             chars.next();
                             if let Some(&h2) = chars.peek()
-                                && h2.is_ascii_hexdigit() {
-                                    chars.next();
-                                    let hex = format!("{next}{h2}");
-                                    if let Ok(b) = u8::from_str_radix(&hex, 16) {
-                                        result.push(b as char);
-                                        continue;
-                                    }
+                                && h2.is_ascii_hexdigit()
+                            {
+                                chars.next();
+                                let hex = format!("{next}{h2}");
+                                if let Ok(b) = u8::from_str_radix(&hex, 16) {
+                                    result.push(b as char);
+                                    continue;
                                 }
+                            }
                         }
                     }
                     result.push(c);
@@ -3089,29 +3158,43 @@ pub(crate) fn execute_builtin_function(
 
         // --- Additional array functions ---
         "array_key_first" => {
-            if args.is_empty() { return Ok(Some(bool_val(false))); }
+            if args.is_empty() {
+                return Ok(Some(bool_val(false)));
+            }
             if let PhpValue::Array(ref arr) = args[0].value
-                && let Some(bucket) = arr.ar_data.first() {
-                    if let Some(ref k) = bucket.key {
-                        return Ok(Some(string_val(k.as_str())));
-                    }
-                    return Ok(Some(Val::new(PhpValue::Long(bucket.h as i64), PhpType::Long)));
+                && let Some(bucket) = arr.ar_data.first()
+            {
+                if let Some(ref k) = bucket.key {
+                    return Ok(Some(string_val(k.as_str())));
                 }
+                return Ok(Some(Val::new(
+                    PhpValue::Long(bucket.h as i64),
+                    PhpType::Long,
+                )));
+            }
             Ok(Some(bool_val(false)))
         }
         "array_key_last" => {
-            if args.is_empty() { return Ok(Some(bool_val(false))); }
+            if args.is_empty() {
+                return Ok(Some(bool_val(false)));
+            }
             if let PhpValue::Array(ref arr) = args[0].value
-                && let Some(bucket) = arr.ar_data.last() {
-                    if let Some(ref k) = bucket.key {
-                        return Ok(Some(string_val(k.as_str())));
-                    }
-                    return Ok(Some(Val::new(PhpValue::Long(bucket.h as i64), PhpType::Long)));
+                && let Some(bucket) = arr.ar_data.last()
+            {
+                if let Some(ref k) = bucket.key {
+                    return Ok(Some(string_val(k.as_str())));
                 }
+                return Ok(Some(Val::new(
+                    PhpValue::Long(bucket.h as i64),
+                    PhpType::Long,
+                )));
+            }
             Ok(Some(bool_val(false)))
         }
         "array_is_list" => {
-            if args.is_empty() { return Ok(Some(bool_val(true))); }
+            if args.is_empty() {
+                return Ok(Some(bool_val(true)));
+            }
             if let PhpValue::Array(ref arr) = args[0].value {
                 for (i, bucket) in arr.ar_data.iter().enumerate() {
                     if bucket.key.is_some() || bucket.h as usize != i {
@@ -3124,55 +3207,85 @@ pub(crate) fn execute_builtin_function(
         }
         "array_walk_recursive" => {
             // Same as array_walk for our purposes (no nested array ref distinction)
-            if args.len() < 2 { return Err("array_walk_recursive() expects at least 2 arguments".into()); }
+            if args.len() < 2 {
+                return Err("array_walk_recursive() expects at least 2 arguments".into());
+            }
             let _ = args;
             Ok(Some(bool_val(true)))
         }
         "array_replace" => {
-            if args.is_empty() { return Ok(Some(null_val())); }
+            if args.is_empty() {
+                return Ok(Some(null_val()));
+            }
             let mut result = crate::engine::types::PhpArray::new();
             if let PhpValue::Array(ref arr) = args[0].value {
                 for bucket in &arr.ar_data {
                     let _ = crate::engine::hash::hash_add_or_update(
-                        &mut result, bucket.key.as_deref(), bucket.h,
-                        clone_val(&bucket.val), 0);
+                        &mut result,
+                        bucket.key.as_deref(),
+                        bucket.h,
+                        clone_val(&bucket.val),
+                        0,
+                    );
                 }
             }
             for arg in &args[1..] {
                 if let PhpValue::Array(ref arr) = arg.value {
                     for bucket in &arr.ar_data {
                         let _ = crate::engine::hash::hash_add_or_update(
-                            &mut result, bucket.key.as_deref(), bucket.h,
-                            clone_val(&bucket.val), 0);
+                            &mut result,
+                            bucket.key.as_deref(),
+                            bucket.h,
+                            clone_val(&bucket.val),
+                            0,
+                        );
                     }
                 }
             }
-            Ok(Some(Val::new(PhpValue::Array(Box::new(result)), PhpType::Array)))
+            Ok(Some(Val::new(
+                PhpValue::Array(Box::new(result)),
+                PhpType::Array,
+            )))
         }
         "array_replace_recursive" => {
             // Simplified: same as array_replace (no deep merge)
-            if args.is_empty() { return Ok(Some(null_val())); }
+            if args.is_empty() {
+                return Ok(Some(null_val()));
+            }
             let mut result = crate::engine::types::PhpArray::new();
             if let PhpValue::Array(ref arr) = args[0].value {
                 for bucket in &arr.ar_data {
                     let _ = crate::engine::hash::hash_add_or_update(
-                        &mut result, bucket.key.as_deref(), bucket.h,
-                        clone_val(&bucket.val), 0);
+                        &mut result,
+                        bucket.key.as_deref(),
+                        bucket.h,
+                        clone_val(&bucket.val),
+                        0,
+                    );
                 }
             }
             for arg in &args[1..] {
                 if let PhpValue::Array(ref arr) = arg.value {
                     for bucket in &arr.ar_data {
                         let _ = crate::engine::hash::hash_add_or_update(
-                            &mut result, bucket.key.as_deref(), bucket.h,
-                            clone_val(&bucket.val), 0);
+                            &mut result,
+                            bucket.key.as_deref(),
+                            bucket.h,
+                            clone_val(&bucket.val),
+                            0,
+                        );
                     }
                 }
             }
-            Ok(Some(Val::new(PhpValue::Array(Box::new(result)), PhpType::Array)))
+            Ok(Some(Val::new(
+                PhpValue::Array(Box::new(result)),
+                PhpType::Array,
+            )))
         }
         "array_merge_recursive" => {
-            if args.is_empty() { return Ok(Some(null_val())); }
+            if args.is_empty() {
+                return Ok(Some(null_val()));
+            }
             let mut result = crate::engine::types::PhpArray::new();
             let mut idx: u64 = 0;
             for arg in args {
@@ -3180,93 +3293,146 @@ pub(crate) fn execute_builtin_function(
                     for bucket in &arr.ar_data {
                         if bucket.key.is_some() {
                             let _ = crate::engine::hash::hash_add_or_update(
-                                &mut result, bucket.key.as_deref(), 0,
-                                clone_val(&bucket.val), 0);
+                                &mut result,
+                                bucket.key.as_deref(),
+                                0,
+                                clone_val(&bucket.val),
+                                0,
+                            );
                         } else {
                             let _ = crate::engine::hash::hash_add_or_update(
-                                &mut result, None, idx,
-                                clone_val(&bucket.val), 0);
+                                &mut result,
+                                None,
+                                idx,
+                                clone_val(&bucket.val),
+                                0,
+                            );
                             idx += 1;
                         }
                     }
                 }
             }
-            Ok(Some(Val::new(PhpValue::Array(Box::new(result)), PhpType::Array)))
+            Ok(Some(Val::new(
+                PhpValue::Array(Box::new(result)),
+                PhpType::Array,
+            )))
         }
         "array_count" => {
             // alias for count
-            if args.is_empty() { return Ok(Some(Val::new(PhpValue::Long(0), PhpType::Long))); }
+            if args.is_empty() {
+                return Ok(Some(Val::new(PhpValue::Long(0), PhpType::Long)));
+            }
             if let PhpValue::Array(ref arr) = args[0].value {
-                return Ok(Some(Val::new(PhpValue::Long(arr.n_num_of_elements as i64), PhpType::Long)));
+                return Ok(Some(Val::new(
+                    PhpValue::Long(arr.n_num_of_elements as i64),
+                    PhpType::Long,
+                )));
             }
             Ok(Some(Val::new(PhpValue::Long(0), PhpType::Long)))
         }
         "array_any" => {
-            if args.is_empty() { return Ok(Some(bool_val(false))); }
+            if args.is_empty() {
+                return Ok(Some(bool_val(false)));
+            }
             if let PhpValue::Array(ref arr) = args[0].value {
                 return Ok(Some(bool_val(!arr.ar_data.is_empty())));
             }
             Ok(Some(bool_val(false)))
         }
         "array_all" => {
-            if args.is_empty() { return Ok(Some(bool_val(true))); }
+            if args.is_empty() {
+                return Ok(Some(bool_val(true)));
+            }
             if let PhpValue::Array(ref arr) = args[0].value {
-                return Ok(Some(bool_val(arr.ar_data.iter().all(|b| {
-                    crate::engine::operators::zval_get_long(&b.val) != 0
-                }))));
+                return Ok(Some(bool_val(
+                    arr.ar_data
+                        .iter()
+                        .all(|b| crate::engine::operators::zval_get_long(&b.val) != 0),
+                )));
             }
             Ok(Some(bool_val(true)))
         }
         "array_find" => {
-            if args.is_empty() { return Ok(Some(null_val())); }
+            if args.is_empty() {
+                return Ok(Some(null_val()));
+            }
             if let PhpValue::Array(ref arr) = args[0].value
-                && let Some(bucket) = arr.ar_data.first() {
-                    return Ok(Some(clone_val(&bucket.val)));
-                }
+                && let Some(bucket) = arr.ar_data.first()
+            {
+                return Ok(Some(clone_val(&bucket.val)));
+            }
             Ok(Some(null_val()))
         }
         "array_find_key" => {
-            if args.is_empty() { return Ok(Some(null_val())); }
+            if args.is_empty() {
+                return Ok(Some(null_val()));
+            }
             if let PhpValue::Array(ref arr) = args[0].value
-                && let Some(bucket) = arr.ar_data.first() {
-                    if let Some(ref k) = bucket.key {
-                        return Ok(Some(string_val(k.as_str())));
-                    }
-                    return Ok(Some(Val::new(PhpValue::Long(bucket.h as i64), PhpType::Long)));
+                && let Some(bucket) = arr.ar_data.first()
+            {
+                if let Some(ref k) = bucket.key {
+                    return Ok(Some(string_val(k.as_str())));
                 }
+                return Ok(Some(Val::new(
+                    PhpValue::Long(bucket.h as i64),
+                    PhpType::Long,
+                )));
+            }
             Ok(Some(null_val()))
         }
         "array_any_key" => {
             // alias for array_key_first
-            if args.is_empty() { return Ok(Some(null_val())); }
+            if args.is_empty() {
+                return Ok(Some(null_val()));
+            }
             if let PhpValue::Array(ref arr) = args[0].value
-                && let Some(bucket) = arr.ar_data.first() {
-                    if let Some(ref k) = bucket.key {
-                        return Ok(Some(string_val(k.as_str())));
-                    }
-                    return Ok(Some(Val::new(PhpValue::Long(bucket.h as i64), PhpType::Long)));
+                && let Some(bucket) = arr.ar_data.first()
+            {
+                if let Some(ref k) = bucket.key {
+                    return Ok(Some(string_val(k.as_str())));
                 }
+                return Ok(Some(Val::new(
+                    PhpValue::Long(bucket.h as i64),
+                    PhpType::Long,
+                )));
+            }
             Ok(Some(null_val()))
         }
 
         // --- cURL functions (backed by reqwest blocking) ---
         "curl_init" => {
-            let url = if args.is_empty() { String::new() } else {
-                crate::engine::operators::zval_get_string(&args[0]).as_str().to_string()
+            let url = if args.is_empty() {
+                String::new()
+            } else {
+                crate::engine::operators::zval_get_string(&args[0])
+                    .as_str()
+                    .to_string()
             };
             let mut obj = crate::engine::types::PhpObject::new("CurlHandle");
             obj.properties.insert("url".to_string(), string_val(&url));
-            obj.properties.insert("options".to_string(),
-                Val::new(PhpValue::Array(Box::default()), PhpType::Array));
+            obj.properties.insert(
+                "options".to_string(),
+                Val::new(PhpValue::Array(Box::default()), PhpType::Array),
+            );
             obj.properties.insert("response".to_string(), null_val());
-            obj.properties.insert("info".to_string(),
-                Val::new(PhpValue::Array(Box::default()), PhpType::Array));
+            obj.properties.insert(
+                "info".to_string(),
+                Val::new(PhpValue::Array(Box::default()), PhpType::Array),
+            );
             obj.properties.insert("error".to_string(), string_val(""));
-            obj.properties.insert("errno".to_string(), Val::new(PhpValue::Long(0), PhpType::Long));
-            Ok(Some(Val::new(PhpValue::Object(Box::new(obj)), PhpType::Object)))
+            obj.properties.insert(
+                "errno".to_string(),
+                Val::new(PhpValue::Long(0), PhpType::Long),
+            );
+            Ok(Some(Val::new(
+                PhpValue::Object(Box::new(obj)),
+                PhpType::Object,
+            )))
         }
         "curl_setopt" => {
-            if args.len() < 3 { return Err("curl_setopt() expects 3 arguments".into()); }
+            if args.len() < 3 {
+                return Err("curl_setopt() expects 3 arguments".into());
+            }
             if let PhpValue::Object(obj) = &args[0].value {
                 let mut updated = crate::engine::types::PhpObject::new("CurlHandle");
                 updated.properties = obj.properties.clone();
@@ -3274,108 +3440,201 @@ pub(crate) fn execute_builtin_function(
                 let key = format!("opt_{opt}");
                 updated.properties.insert(key, clone_val(&args[2]));
                 // Also store in options array for convenience
-                if let Some(PhpValue::Array(arr)) = updated.properties.get("options").map(|v| &v.value) {
+                if let Some(PhpValue::Array(arr)) =
+                    updated.properties.get("options").map(|v| &v.value)
+                {
                     let mut new_arr = super::execute_data::ExecuteData::clone_php_array(arr);
                     let opt_key = crate::engine::string::string_init(&opt.to_string(), false);
                     let _ = crate::engine::hash::hash_add_or_update(
-                        &mut new_arr, Some(&opt_key), 0, clone_val(&args[2]), 0);
-                    updated.properties.insert("options".to_string(),
-                        Val::new(PhpValue::Array(Box::new(new_arr)), PhpType::Array));
+                        &mut new_arr,
+                        Some(&opt_key),
+                        0,
+                        clone_val(&args[2]),
+                        0,
+                    );
+                    updated.properties.insert(
+                        "options".to_string(),
+                        Val::new(PhpValue::Array(Box::new(new_arr)), PhpType::Array),
+                    );
                 }
-                return Ok(Some(Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object)));
+                return Ok(Some(Val::new(
+                    PhpValue::Object(Box::new(updated)),
+                    PhpType::Object,
+                )));
             }
             Ok(Some(bool_val(false)))
         }
         "curl_setopt_array" => {
-            if args.len() < 2 { return Err("curl_setopt_array() expects 2 arguments".into()); }
-            if let (PhpValue::Object(obj), PhpValue::Array(opts)) = (&args[0].value, &args[1].value) {
+            if args.len() < 2 {
+                return Err("curl_setopt_array() expects 2 arguments".into());
+            }
+            if let (PhpValue::Object(obj), PhpValue::Array(opts)) = (&args[0].value, &args[1].value)
+            {
                 let mut updated = crate::engine::types::PhpObject::new("CurlHandle");
                 updated.properties = obj.properties.clone();
                 for bucket in &opts.ar_data {
                     let key = format!("opt_{}", bucket.h);
                     updated.properties.insert(key, clone_val(&bucket.val));
                 }
-                return Ok(Some(Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object)));
+                return Ok(Some(Val::new(
+                    PhpValue::Object(Box::new(updated)),
+                    PhpType::Object,
+                )));
             }
             Ok(Some(bool_val(false)))
         }
         "curl_exec" => {
-            if args.is_empty() { return Ok(Some(bool_val(false))); }
+            if args.is_empty() {
+                return Ok(Some(bool_val(false)));
+            }
             if let PhpValue::Object(ref obj) = args[0].value {
-                let url = obj.properties.get("url")
-                    .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+                let url = obj
+                    .properties
+                    .get("url")
+                    .map(|v| {
+                        crate::engine::operators::zval_get_string(v)
+                            .as_str()
+                            .to_string()
+                    })
                     .unwrap_or_default();
-                if url.is_empty() { return Ok(Some(bool_val(false))); }
-                let method = obj.properties.get("opt_47")  // CURLOPT_CUSTOMREQUEST = 10047
-                    .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+                if url.is_empty() {
+                    return Ok(Some(bool_val(false)));
+                }
+                let method = obj
+                    .properties
+                    .get("opt_47") // CURLOPT_CUSTOMREQUEST = 10047
+                    .map(|v| {
+                        crate::engine::operators::zval_get_string(v)
+                            .as_str()
+                            .to_string()
+                    })
                     .unwrap_or_default();
-                let body = obj.properties.get("opt_10015")  // CURLOPT_POSTFIELDS = 10015
-                    .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+                let body = obj
+                    .properties
+                    .get("opt_10015") // CURLOPT_POSTFIELDS = 10015
+                    .map(|v| {
+                        crate::engine::operators::zval_get_string(v)
+                            .as_str()
+                            .to_string()
+                    })
                     .unwrap_or_default();
-                let timeout = obj.properties.get("opt_13")  // CURLOPT_TIMEOUT = 13
+                let timeout = obj
+                    .properties
+                    .get("opt_13") // CURLOPT_TIMEOUT = 13
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(30);
                 match crate::php::curl::execute_request(&url, &method, &body, timeout as u64) {
                     Ok((resp_body, status)) => {
                         let mut updated = crate::engine::types::PhpObject::new("CurlHandle");
                         updated.properties = obj.properties.clone();
-                        updated.properties.insert("response".to_string(), string_val(&resp_body));
-                        updated.properties.insert("http_code".to_string(),
-                            Val::new(PhpValue::Long(status as i64), PhpType::Long));
-                        return Ok(Some(Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object)));
+                        updated
+                            .properties
+                            .insert("response".to_string(), string_val(&resp_body));
+                        updated.properties.insert(
+                            "http_code".to_string(),
+                            Val::new(PhpValue::Long(status as i64), PhpType::Long),
+                        );
+                        return Ok(Some(Val::new(
+                            PhpValue::Object(Box::new(updated)),
+                            PhpType::Object,
+                        )));
                     }
                     Err(e) => {
                         let mut updated = crate::engine::types::PhpObject::new("CurlHandle");
                         updated.properties = obj.properties.clone();
-                        updated.properties.insert("error".to_string(), string_val(&e));
-                        updated.properties.insert("errno".to_string(),
-                            Val::new(PhpValue::Long(1), PhpType::Long));
-                        return Ok(Some(Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object)));
+                        updated
+                            .properties
+                            .insert("error".to_string(), string_val(&e));
+                        updated.properties.insert(
+                            "errno".to_string(),
+                            Val::new(PhpValue::Long(1), PhpType::Long),
+                        );
+                        return Ok(Some(Val::new(
+                            PhpValue::Object(Box::new(updated)),
+                            PhpType::Object,
+                        )));
                     }
                 }
             }
             Ok(Some(bool_val(false)))
         }
         "curl_getinfo" => {
-            if args.is_empty() { return Ok(Some(null_val())); }
+            if args.is_empty() {
+                return Ok(Some(null_val()));
+            }
             if let PhpValue::Object(ref obj) = args[0].value {
                 let mut info = crate::engine::types::PhpArray::new();
-                let http_code = obj.properties.get("http_code")
+                let http_code = obj
+                    .properties
+                    .get("http_code")
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(0);
                 let k1 = crate::engine::string::string_init("http_code", false);
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut info, Some(&k1), 0,
-                    Val::new(PhpValue::Long(http_code), PhpType::Long), 0);
-                let url = obj.properties.get("url")
-                    .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+                    &mut info,
+                    Some(&k1),
+                    0,
+                    Val::new(PhpValue::Long(http_code), PhpType::Long),
+                    0,
+                );
+                let url = obj
+                    .properties
+                    .get("url")
+                    .map(|v| {
+                        crate::engine::operators::zval_get_string(v)
+                            .as_str()
+                            .to_string()
+                    })
                     .unwrap_or_default();
                 let k2 = crate::engine::string::string_init("url", false);
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut info, Some(&k2), 1,
-                    string_val(&url), 0);
+                    &mut info,
+                    Some(&k2),
+                    1,
+                    string_val(&url),
+                    0,
+                );
                 let k3 = crate::engine::string::string_init("content_type", false);
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut info, Some(&k3), 2,
-                    string_val("text/html"), 0);
-                return Ok(Some(Val::new(PhpValue::Array(Box::new(info)), PhpType::Array)));
+                    &mut info,
+                    Some(&k3),
+                    2,
+                    string_val("text/html"),
+                    0,
+                );
+                return Ok(Some(Val::new(
+                    PhpValue::Array(Box::new(info)),
+                    PhpType::Array,
+                )));
             }
             Ok(Some(null_val()))
         }
         "curl_error" => {
-            if args.is_empty() { return Ok(Some(string_val(""))); }
+            if args.is_empty() {
+                return Ok(Some(string_val("")));
+            }
             if let PhpValue::Object(ref obj) = args[0].value {
-                let err = obj.properties.get("error")
-                    .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+                let err = obj
+                    .properties
+                    .get("error")
+                    .map(|v| {
+                        crate::engine::operators::zval_get_string(v)
+                            .as_str()
+                            .to_string()
+                    })
                     .unwrap_or_default();
                 return Ok(Some(string_val(&err)));
             }
             Ok(Some(string_val("")))
         }
         "curl_errno" => {
-            if args.is_empty() { return Ok(Some(Val::new(PhpValue::Long(0), PhpType::Long))); }
+            if args.is_empty() {
+                return Ok(Some(Val::new(PhpValue::Long(0), PhpType::Long)));
+            }
             if let PhpValue::Object(ref obj) = args[0].value {
-                let errno = obj.properties.get("errno")
+                let errno = obj
+                    .properties
+                    .get("errno")
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(0);
                 return Ok(Some(Val::new(PhpValue::Long(errno), PhpType::Long)));
@@ -3384,14 +3643,26 @@ pub(crate) fn execute_builtin_function(
         }
         "curl_close" => Ok(Some(null_val())),
         "curl_reset" => {
-            if args.is_empty() { return Ok(Some(null_val())); }
+            if args.is_empty() {
+                return Ok(Some(null_val()));
+            }
             if let PhpValue::Object(ref obj) = args[0].value {
                 let mut updated = crate::engine::types::PhpObject::new("CurlHandle");
                 updated.properties = obj.properties.clone();
-                updated.properties.insert("response".to_string(), null_val());
-                updated.properties.insert("error".to_string(), string_val(""));
-                updated.properties.insert("errno".to_string(), Val::new(PhpValue::Long(0), PhpType::Long));
-                return Ok(Some(Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object)));
+                updated
+                    .properties
+                    .insert("response".to_string(), null_val());
+                updated
+                    .properties
+                    .insert("error".to_string(), string_val(""));
+                updated.properties.insert(
+                    "errno".to_string(),
+                    Val::new(PhpValue::Long(0), PhpType::Long),
+                );
+                return Ok(Some(Val::new(
+                    PhpValue::Object(Box::new(updated)),
+                    PhpType::Object,
+                )));
             }
             Ok(Some(null_val()))
         }
@@ -3399,16 +3670,31 @@ pub(crate) fn execute_builtin_function(
             let mut arr = crate::engine::types::PhpArray::new();
             let k1 = crate::engine::string::string_init("version", false);
             let _ = crate::engine::hash::hash_add_or_update(
-                &mut arr, Some(&k1), 0,
-                string_val("7.88.1"), 0);
+                &mut arr,
+                Some(&k1),
+                0,
+                string_val("7.88.1"),
+                0,
+            );
             let k2 = crate::engine::string::string_init("ssl_version", false);
             let _ = crate::engine::hash::hash_add_or_update(
-                &mut arr, Some(&k2), 1,
-                string_val("Rustls/0.12"), 0);
-            Ok(Some(Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array)))
+                &mut arr,
+                Some(&k2),
+                1,
+                string_val("Rustls/0.12"),
+                0,
+            );
+            Ok(Some(Val::new(
+                PhpValue::Array(Box::new(arr)),
+                PhpType::Array,
+            )))
         }
         "curl_strerror" => {
-            let code = if args.is_empty() { 0 } else { crate::engine::operators::zval_get_long(&args[0]) };
+            let code = if args.is_empty() {
+                0
+            } else {
+                crate::engine::operators::zval_get_long(&args[0])
+            };
             Ok(Some(string_val(match code {
                 0 => "No error",
                 1 => "Unsupported protocol",
@@ -3423,25 +3709,49 @@ pub(crate) fn execute_builtin_function(
         // --- OpenSSL functions ---
         "openssl_get_cipher_methods" => {
             let mut arr = crate::engine::types::PhpArray::new();
-            let methods = ["aes-128-cbc", "aes-192-cbc", "aes-256-cbc",
-                "aes-128-ecb", "aes-192-ecb", "aes-256-ecb"];
+            let methods = [
+                "aes-128-cbc",
+                "aes-192-cbc",
+                "aes-256-cbc",
+                "aes-128-ecb",
+                "aes-192-ecb",
+                "aes-256-ecb",
+            ];
             for (i, m) in methods.iter().enumerate() {
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut arr, None, i as u64, string_val(m), 0);
+                    &mut arr,
+                    None,
+                    i as u64,
+                    string_val(m),
+                    0,
+                );
             }
-            Ok(Some(Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array)))
+            Ok(Some(Val::new(
+                PhpValue::Array(Box::new(arr)),
+                PhpType::Array,
+            )))
         }
         "openssl_get_md_methods" => {
             let mut arr = crate::engine::types::PhpArray::new();
             let methods = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"];
             for (i, m) in methods.iter().enumerate() {
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut arr, None, i as u64, string_val(m), 0);
+                    &mut arr,
+                    None,
+                    i as u64,
+                    string_val(m),
+                    0,
+                );
             }
-            Ok(Some(Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array)))
+            Ok(Some(Val::new(
+                PhpValue::Array(Box::new(arr)),
+                PhpType::Array,
+            )))
         }
         "openssl_digest" => {
-            if args.len() < 2 { return Err("openssl_digest() expects at least 2 arguments".into()); }
+            if args.len() < 2 {
+                return Err("openssl_digest() expects at least 2 arguments".into());
+            }
             let data = crate::engine::operators::zval_get_string(&args[0]);
             let method = crate::engine::operators::zval_get_string(&args[1]);
             let raw = args.len() > 2 && crate::engine::operators::zval_get_long(&args[2]) != 0;
@@ -3452,7 +3762,9 @@ pub(crate) fn execute_builtin_function(
             }
         }
         "openssl_random_pseudo_bytes" => {
-            if args.is_empty() { return Ok(Some(bool_val(false))); }
+            if args.is_empty() {
+                return Ok(Some(bool_val(false)));
+            }
             let len = crate::engine::operators::zval_get_long(&args[0]) as usize;
             let mut buf = vec![0u8; len];
             if getrandom::getrandom(&mut buf).is_ok() {
@@ -3463,8 +3775,12 @@ pub(crate) fn execute_builtin_function(
         }
         "openssl_error_string" => Ok(Some(bool_val(false))),
         "openssl_cipher_iv_length" => {
-            let method = if args.is_empty() { "aes-128-cbc".to_string() } else {
-                crate::engine::operators::zval_get_string(&args[0]).as_str().to_string()
+            let method = if args.is_empty() {
+                "aes-128-cbc".to_string()
+            } else {
+                crate::engine::operators::zval_get_string(&args[0])
+                    .as_str()
+                    .to_string()
             };
             let iv_len = match method.as_str() {
                 m if m.starts_with("aes-128") => 16,
@@ -3475,23 +3791,37 @@ pub(crate) fn execute_builtin_function(
             Ok(Some(Val::new(PhpValue::Long(iv_len as i64), PhpType::Long)))
         }
         "openssl_encrypt" => {
-            if args.len() < 4 { return Err("openssl_encrypt() expects at least 4 arguments".into()); }
+            if args.len() < 4 {
+                return Err("openssl_encrypt() expects at least 4 arguments".into());
+            }
             let data = crate::engine::operators::zval_get_string(&args[0]);
             let method = crate::engine::operators::zval_get_string(&args[1]);
             let key = crate::engine::operators::zval_get_string(&args[2]);
             let iv = crate::engine::operators::zval_get_string(&args[3]);
-            match crate::php::openssl::encrypt(data.as_str(), method.as_str(), key.as_str(), iv.as_str()) {
+            match crate::php::openssl::encrypt(
+                data.as_str(),
+                method.as_str(),
+                key.as_str(),
+                iv.as_str(),
+            ) {
                 Some(result) => Ok(Some(string_val(&result))),
                 None => Ok(Some(bool_val(false))),
             }
         }
         "openssl_decrypt" => {
-            if args.len() < 4 { return Err("openssl_decrypt() expects at least 4 arguments".into()); }
+            if args.len() < 4 {
+                return Err("openssl_decrypt() expects at least 4 arguments".into());
+            }
             let data = crate::engine::operators::zval_get_string(&args[0]);
             let method = crate::engine::operators::zval_get_string(&args[1]);
             let key = crate::engine::operators::zval_get_string(&args[2]);
             let iv = crate::engine::operators::zval_get_string(&args[3]);
-            match crate::php::openssl::decrypt(data.as_str(), method.as_str(), key.as_str(), iv.as_str()) {
+            match crate::php::openssl::decrypt(
+                data.as_str(),
+                method.as_str(),
+                key.as_str(),
+                iv.as_str(),
+            ) {
                 Some(result) => Ok(Some(string_val(&result))),
                 None => Ok(Some(bool_val(false))),
             }
@@ -3499,7 +3829,9 @@ pub(crate) fn execute_builtin_function(
 
         // --- SimpleXML functions ---
         "simplexml_load_string" => {
-            if args.is_empty() { return Ok(Some(bool_val(false))); }
+            if args.is_empty() {
+                return Ok(Some(bool_val(false)));
+            }
             let xml = crate::engine::operators::zval_get_string(&args[0]);
             match crate::php::xml::parse_xml(xml.as_str()) {
                 Ok(node) => Ok(Some(xml_node_to_object(&node, "SimpleXMLElement"))),
@@ -3507,15 +3839,15 @@ pub(crate) fn execute_builtin_function(
             }
         }
         "simplexml_load_file" => {
-            if args.is_empty() { return Ok(Some(bool_val(false))); }
+            if args.is_empty() {
+                return Ok(Some(bool_val(false)));
+            }
             let path = crate::engine::operators::zval_get_string(&args[0]);
             match std::fs::read_to_string(path.as_str()) {
-                Ok(content) => {
-                    match crate::php::xml::parse_xml(&content) {
-                        Ok(node) => Ok(Some(xml_node_to_object(&node, "SimpleXMLElement"))),
-                        Err(_) => Ok(Some(bool_val(false))),
-                    }
-                }
+                Ok(content) => match crate::php::xml::parse_xml(&content) {
+                    Ok(node) => Ok(Some(xml_node_to_object(&node, "SimpleXMLElement"))),
+                    Err(_) => Ok(Some(bool_val(false))),
+                },
                 Err(_) => Ok(Some(bool_val(false))),
             }
         }
@@ -3538,7 +3870,8 @@ pub(crate) fn execute_builtin_function(
             let quot = format!("{}quot;", '&');
             let apos = format!("{}apos;", '&');
             let amp = format!("{}amp;", '&');
-            let result = s.replace(&lt, "<")
+            let result = s
+                .replace(&lt, "<")
                 .replace(&gt, ">")
                 .replace(&quot, "\"")
                 .replace(&apos, "'")
@@ -3557,30 +3890,40 @@ pub(crate) fn execute_builtin_function(
 /// Element name stored as "__name" property.
 fn xml_node_to_object(node: &crate::php::xml::XmlNode, class_name: &str) -> Val {
     let mut obj = crate::engine::types::PhpObject::new(class_name);
-    obj.properties.insert("__name".to_string(), string_val(&node.name));
+    obj.properties
+        .insert("__name".to_string(), string_val(&node.name));
     if !node.text.is_empty() {
-        obj.properties.insert("__text".to_string(), string_val(&node.text));
+        obj.properties
+            .insert("__text".to_string(), string_val(&node.text));
     }
     for (k, v) in &node.attributes {
         let key = format!("@{k}");
         obj.properties.insert(key, string_val(v));
     }
-    let mut child_map: std::collections::HashMap<String, Vec<&crate::php::xml::XmlNode>> = std::collections::HashMap::new();
+    let mut child_map: std::collections::HashMap<String, Vec<&crate::php::xml::XmlNode>> =
+        std::collections::HashMap::new();
     for child in &node.children {
         child_map.entry(child.name.clone()).or_default().push(child);
     }
     for (name, children) in child_map {
         if children.len() == 1 {
-            obj.properties.insert(name, xml_node_to_object(children[0], class_name));
+            obj.properties
+                .insert(name, xml_node_to_object(children[0], class_name));
         } else {
             let mut arr = crate::engine::types::PhpArray::new();
             for (i, child) in children.iter().enumerate() {
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut arr, None, i as u64,
-                    xml_node_to_object(child, class_name), 0);
+                    &mut arr,
+                    None,
+                    i as u64,
+                    xml_node_to_object(child, class_name),
+                    0,
+                );
             }
-            obj.properties.insert(name, Val::new(
-                PhpValue::Array(Box::new(arr)), PhpType::Array));
+            obj.properties.insert(
+                name,
+                Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array),
+            );
         }
     }
     Val::new(PhpValue::Object(Box::new(obj)), PhpType::Object)
@@ -3608,23 +3951,23 @@ fn filter_var(value: &str, filter: i32) -> Option<Val> {
     const FILTER_SANITIZE_ADD_SLASHES: i32 = 523;
 
     match filter {
-        FILTER_VALIDATE_INT => {
-            match value.trim().parse::<i64>() {
-                Ok(n) => Some(Val::new(PhpValue::Long(n), PhpType::Long)),
-                Err(_) => Some(Val::new(PhpValue::Long(0), PhpType::False)),
-            }
-        }
-        FILTER_VALIDATE_FLOAT => {
-            match value.trim().parse::<f64>() {
-                Ok(n) => Some(Val::new(PhpValue::Double(n), PhpType::Double)),
-                Err(_) => Some(Val::new(PhpValue::Long(0), PhpType::False)),
-            }
-        }
+        FILTER_VALIDATE_INT => match value.trim().parse::<i64>() {
+            Ok(n) => Some(Val::new(PhpValue::Long(n), PhpType::Long)),
+            Err(_) => Some(Val::new(PhpValue::Long(0), PhpType::False)),
+        },
+        FILTER_VALIDATE_FLOAT => match value.trim().parse::<f64>() {
+            Ok(n) => Some(Val::new(PhpValue::Double(n), PhpType::Double)),
+            Err(_) => Some(Val::new(PhpValue::Long(0), PhpType::False)),
+        },
         FILTER_VALIDATE_BOOL => {
-            let v = matches!(value.to_ascii_lowercase().as_str(),
-                "1" | "true" | "on" | "yes");
-            Some(Val::new(PhpValue::Long(if v { 1 } else { 0 }),
-                if v { PhpType::True } else { PhpType::False }))
+            let v = matches!(
+                value.to_ascii_lowercase().as_str(),
+                "1" | "true" | "on" | "yes"
+            );
+            Some(Val::new(
+                PhpValue::Long(if v { 1 } else { 0 }),
+                if v { PhpType::True } else { PhpType::False },
+            ))
         }
         FILTER_VALIDATE_REGEXP => {
             if value.is_empty() {
@@ -3657,31 +4000,42 @@ fn filter_var(value: &str, filter: i32) -> Option<Val> {
         FILTER_SANITIZE_STRING | FILTER_SANITIZE_SPECIAL_CHARS => {
             Some(string_val(&sanitize_string(value)))
         }
-        FILTER_SANITIZE_ENCODED => {
-            Some(string_val(&value.chars().map(|c| {
-                if c.is_ascii_alphanumeric() || "-_.~".contains(c) { c } else { '%' }
-            }).collect::<String>()))
-        }
-        FILTER_SANITIZE_EMAIL => {
-            Some(string_val(&value.chars().filter(|c| {
-                c.is_ascii_alphanumeric() || "@.-_".contains(*c)
-            }).collect::<String>()))
-        }
-        FILTER_SANITIZE_URL => {
-            Some(string_val(&value.chars().filter(|c| {
-                c.is_ascii_alphanumeric() || ":/?.&=%-_#".contains(*c)
-            }).collect::<String>()))
-        }
-        FILTER_SANITIZE_NUMBER_INT => {
-            Some(string_val(&value.chars().filter(|c| {
-                c.is_ascii_digit() || *c == '-' || *c == '+'
-            }).collect::<String>()))
-        }
-        FILTER_SANITIZE_NUMBER_FLOAT => {
-            Some(string_val(&value.chars().filter(|c| {
-                c.is_ascii_digit() || *c == '-' || *c == '+' || *c == '.'
-            }).collect::<String>()))
-        }
+        FILTER_SANITIZE_ENCODED => Some(string_val(
+            &value
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || "-_.~".contains(c) {
+                        c
+                    } else {
+                        '%'
+                    }
+                })
+                .collect::<String>(),
+        )),
+        FILTER_SANITIZE_EMAIL => Some(string_val(
+            &value
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || "@.-_".contains(*c))
+                .collect::<String>(),
+        )),
+        FILTER_SANITIZE_URL => Some(string_val(
+            &value
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || ":/?.&=%-_#".contains(*c))
+                .collect::<String>(),
+        )),
+        FILTER_SANITIZE_NUMBER_INT => Some(string_val(
+            &value
+                .chars()
+                .filter(|c| c.is_ascii_digit() || *c == '-' || *c == '+')
+                .collect::<String>(),
+        )),
+        FILTER_SANITIZE_NUMBER_FLOAT => Some(string_val(
+            &value
+                .chars()
+                .filter(|c| c.is_ascii_digit() || *c == '-' || *c == '+' || *c == '.')
+                .collect::<String>(),
+        )),
         FILTER_SANITIZE_ADD_SLASHES => {
             Some(string_val(&value.replace('\'', "\\'").replace('"', "\\\"")))
         }
@@ -3717,5 +4071,3 @@ fn sanitize_string(s: &str) -> String {
     }
     result
 }
-
-

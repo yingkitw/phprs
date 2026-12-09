@@ -18,17 +18,31 @@ use crate::engine::types::{PhpArray, PhpType, PhpValue, Val};
 fn simplexml_object_to_string(obj: &crate::engine::types::PhpObject) -> String {
     fn serialize_obj(o: &crate::engine::types::PhpObject, indent: usize) -> String {
         let pad = "  ".repeat(indent);
-        let name = o.properties.get("__name")
-            .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+        let name = o
+            .properties
+            .get("__name")
+            .map(|v| {
+                crate::engine::operators::zval_get_string(v)
+                    .as_str()
+                    .to_string()
+            })
             .unwrap_or_else(|| "root".to_string());
-        let text = o.properties.get("__text")
-            .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+        let text = o
+            .properties
+            .get("__text")
+            .map(|v| {
+                crate::engine::operators::zval_get_string(v)
+                    .as_str()
+                    .to_string()
+            })
             .unwrap_or_default();
         let mut attrs = String::new();
         let mut children = String::new();
         for (k, v) in &o.properties {
             if let Some(attr_name) = k.strip_prefix('@') {
-                let val_str = crate::engine::operators::zval_get_string(v).as_str().to_string();
+                let val_str = crate::engine::operators::zval_get_string(v)
+                    .as_str()
+                    .to_string();
                 attrs.push_str(&format!(" {attr_name}=\"{val_str}\""));
             } else if !k.starts_with("__") {
                 if let PhpValue::Object(child) = &v.value {
@@ -58,32 +72,56 @@ fn simplexml_object_to_string(obj: &crate::engine::types::PhpObject) -> String {
 /// Convert an XmlNode to a SimpleXMLElement Val.
 fn simplexml_node_to_val(node: &crate::php::xml::XmlNode) -> Val {
     let mut obj = crate::engine::types::PhpObject::new("SimpleXMLElement");
-    obj.properties.insert("__name".to_string(), Val::new(
-        PhpValue::String(Box::new(string_init(&node.name, false))), PhpType::String));
+    obj.properties.insert(
+        "__name".to_string(),
+        Val::new(
+            PhpValue::String(Box::new(string_init(&node.name, false))),
+            PhpType::String,
+        ),
+    );
     if !node.text.is_empty() {
-        obj.properties.insert("__text".to_string(), Val::new(
-            PhpValue::String(Box::new(string_init(&node.text, false))), PhpType::String));
+        obj.properties.insert(
+            "__text".to_string(),
+            Val::new(
+                PhpValue::String(Box::new(string_init(&node.text, false))),
+                PhpType::String,
+            ),
+        );
     }
     for (k, v) in &node.attributes {
         let key = format!("@{k}");
-        obj.properties.insert(key, Val::new(
-            PhpValue::String(Box::new(string_init(v, false))), PhpType::String));
+        obj.properties.insert(
+            key,
+            Val::new(
+                PhpValue::String(Box::new(string_init(v, false))),
+                PhpType::String,
+            ),
+        );
     }
-    let mut child_map: std::collections::HashMap<String, Vec<&crate::php::xml::XmlNode>> = std::collections::HashMap::new();
+    let mut child_map: std::collections::HashMap<String, Vec<&crate::php::xml::XmlNode>> =
+        std::collections::HashMap::new();
     for child in &node.children {
         child_map.entry(child.name.clone()).or_default().push(child);
     }
     for (name, children) in child_map {
         if children.len() == 1 {
-            obj.properties.insert(name, simplexml_node_to_val(children[0]));
+            obj.properties
+                .insert(name, simplexml_node_to_val(children[0]));
         } else {
             let mut arr = PhpArray::new();
             for (i, child) in children.iter().enumerate() {
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut arr, None, i as u64, simplexml_node_to_val(child), 0);
+                    &mut arr,
+                    None,
+                    i as u64,
+                    simplexml_node_to_val(child),
+                    0,
+                );
             }
-            obj.properties.insert(name, Val::new(
-                PhpValue::Array(Box::new(arr)), PhpType::Array));
+            obj.properties.insert(
+                name,
+                Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array),
+            );
         }
     }
     Val::new(PhpValue::Object(Box::new(obj)), PhpType::Object)
@@ -97,11 +135,13 @@ fn call_magic_tostring(
 ) -> Option<crate::engine::types::PhpString> {
     // Built-in classes with __toString handled directly
     if let PhpValue::Object(ref obj) = val.value
-        && obj.class_name == "SimpleXMLElement" {
-            return obj.properties.get("__text").map(|v| {
-                crate::engine::operators::zval_get_string(v)
-            });
-        }
+        && obj.class_name == "SimpleXMLElement"
+    {
+        return obj
+            .properties
+            .get("__text")
+            .map(crate::engine::operators::zval_get_string);
+    }
     if let PhpValue::Object(ref obj) = val.value
         && let Some(ce) = execute_data.class_table.get(&obj.class_name)
         && let Some(magic) = ce.methods.get("__toString")
@@ -974,10 +1014,15 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
                 // begins on the first next()/rewind() call.
                 if func_op_array.is_generator {
                     let mut gen_obj = crate::engine::types::PhpObject::new("Generator");
-                    gen_obj.properties.insert("__op_array".to_string(),
-                        Val::new(PhpValue::Object(Box::new(
-                            crate::engine::types::PhpObject::new("__GeneratorOpArray")
-                        )), PhpType::Object));
+                    gen_obj.properties.insert(
+                        "__op_array".to_string(),
+                        Val::new(
+                            PhpValue::Object(Box::new(crate::engine::types::PhpObject::new(
+                                "__GeneratorOpArray",
+                            ))),
+                            PhpType::Object,
+                        ),
+                    );
                     // Store the op_array in the generator frames slot
                     let frame_idx = execute_data.fiber_frames.len();
                     // Save the generator's op_array and initial state in a FiberFrame
@@ -996,36 +1041,68 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
                         try_stack: Vec::new(),
                     };
                     execute_data.fiber_frames.push(gen_frame);
-                    gen_obj.properties.insert("__frame_index".to_string(),
-                        Val::new(PhpValue::Long(frame_idx as i64), PhpType::Long));
-                    gen_obj.properties.insert("__state".to_string(),
-                        Val::new(PhpValue::Long(0), PhpType::Long)); // 0=pending, 1=running, 2=suspended, 3=terminated
-                    gen_obj.properties.insert("__current_value".to_string(),
-                        Val::new(PhpValue::Long(0), PhpType::Null));
-                    gen_obj.properties.insert("__current_key".to_string(),
-                        Val::new(PhpValue::Long(0), PhpType::Null));
-                    gen_obj.properties.insert("__return_value".to_string(),
-                        Val::new(PhpValue::Long(0), PhpType::Null));
-                    gen_obj.properties.insert("__send_value".to_string(),
-                        Val::new(PhpValue::Long(0), PhpType::Null));
-                    gen_obj.properties.insert("__param_names".to_string(),
-                        Val::new(PhpValue::String(Box::new(
-                            crate::engine::string::string_init(
-                                &param_names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(","),
+                    gen_obj.properties.insert(
+                        "__frame_index".to_string(),
+                        Val::new(PhpValue::Long(frame_idx as i64), PhpType::Long),
+                    );
+                    gen_obj.properties.insert(
+                        "__state".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::Long),
+                    ); // 0=pending, 1=running, 2=suspended, 3=terminated
+                    gen_obj.properties.insert(
+                        "__current_value".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::Null),
+                    );
+                    gen_obj.properties.insert(
+                        "__current_key".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::Null),
+                    );
+                    gen_obj.properties.insert(
+                        "__return_value".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::Null),
+                    );
+                    gen_obj.properties.insert(
+                        "__send_value".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::Null),
+                    );
+                    gen_obj.properties.insert(
+                        "__param_names".to_string(),
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &param_names
+                                    .iter()
+                                    .map(|n| n.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join(","),
                                 false,
-                            )
-                        )), PhpType::String));
-                    gen_obj.properties.insert("__variadic_param".to_string(),
-                        Val::new(PhpValue::String(Box::new(
-                            crate::engine::string::string_init(
-                                variadic_param.as_deref().unwrap_or(""), false)
-                        )), PhpType::String));
-                    gen_obj.properties.insert("__ref_params".to_string(),
-                        Val::new(PhpValue::String(Box::new(
-                            crate::engine::string::string_init(
-                                &ref_params.iter().map(|b| if *b { "1" } else { "0" })
-                                    .collect::<Vec<_>>().join(","), false)
-                        )), PhpType::String));
+                            ))),
+                            PhpType::String,
+                        ),
+                    );
+                    gen_obj.properties.insert(
+                        "__variadic_param".to_string(),
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                variadic_param.as_deref().unwrap_or(""),
+                                false,
+                            ))),
+                            PhpType::String,
+                        ),
+                    );
+                    gen_obj.properties.insert(
+                        "__ref_params".to_string(),
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &ref_params
+                                    .iter()
+                                    .map(|b| if *b { "1" } else { "0" })
+                                    .collect::<Vec<_>>()
+                                    .join(","),
+                                false,
+                            ))),
+                            PhpType::String,
+                        ),
+                    );
                     let gen_val = Val::new(PhpValue::Object(Box::new(gen_obj)), PhpType::Object);
                     if let Some(slot) = result_slot(op) {
                         execute_data.set_temp(slot, gen_val);
@@ -1562,7 +1639,10 @@ pub fn execute_fetch_dim(op: &Op, execute_data: &mut ExecuteData) -> Result<Exec
         if obj.class_name == "SimpleXMLElement" {
             let key = crate::engine::operators::zval_get_string(&idx_val);
             let attr_key = format!("@{}", key.as_str());
-            obj.properties.get(&attr_key).map(clone_val).unwrap_or_else(missing)
+            obj.properties
+                .get(&attr_key)
+                .map(clone_val)
+                .unwrap_or_else(missing)
         } else {
             missing()
         }
@@ -1624,12 +1704,7 @@ pub fn execute_new_obj(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRe
         // seed it from the hierarchy. The class's own value wins.
         let mut inherited: Vec<(String, crate::engine::types::Val)> = Vec::new();
         let mut visited: Vec<String> = Vec::new();
-        collect_inherited_properties(
-            &execute_data.class_table,
-            cn,
-            &mut inherited,
-            &mut visited,
-        );
+        collect_inherited_properties(&execute_data.class_table, cn, &mut inherited, &mut visited);
         for (prop_name, prop_val) in inherited {
             obj.properties.entry(prop_name).or_insert(prop_val);
         }
@@ -1754,28 +1829,66 @@ pub fn execute_new_obj(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRe
     }
     // Built-in SimpleXMLElement: parse XML string in __construct
     if cn == "SimpleXMLElement" {
-        obj.properties.insert("__text".to_string(), Val::new(PhpValue::Long(0), PhpType::Null));
-        obj.properties.insert("__name".to_string(), Val::new(
-            PhpValue::String(Box::new(string_init("root", false))), PhpType::String));
+        obj.properties.insert(
+            "__text".to_string(),
+            Val::new(PhpValue::Long(0), PhpType::Null),
+        );
+        obj.properties.insert(
+            "__name".to_string(),
+            Val::new(
+                PhpValue::String(Box::new(string_init("root", false))),
+                PhpType::String,
+            ),
+        );
     }
     // Built-in PDO: stores DSN for later connection in __construct
     if cn == "PDO" {
-        obj.properties.insert("__dsn".to_string(), Val::new(PhpValue::Long(0), PhpType::Null));
-        obj.properties.insert("__connected".to_string(), Val::new(PhpValue::Long(0), PhpType::False));
-        obj.properties.insert("__driver".to_string(), Val::new(PhpValue::Long(0), PhpType::Null));
-        obj.properties.insert("__last_insert_id".to_string(), Val::new(PhpValue::Long(0), PhpType::Long));
-        obj.properties.insert("__error".to_string(), Val::new(
-            PhpValue::String(Box::new(string_init("", false))), PhpType::String));
+        obj.properties.insert(
+            "__dsn".to_string(),
+            Val::new(PhpValue::Long(0), PhpType::Null),
+        );
+        obj.properties.insert(
+            "__connected".to_string(),
+            Val::new(PhpValue::Long(0), PhpType::False),
+        );
+        obj.properties.insert(
+            "__driver".to_string(),
+            Val::new(PhpValue::Long(0), PhpType::Null),
+        );
+        obj.properties.insert(
+            "__last_insert_id".to_string(),
+            Val::new(PhpValue::Long(0), PhpType::Long),
+        );
+        obj.properties.insert(
+            "__error".to_string(),
+            Val::new(
+                PhpValue::String(Box::new(string_init("", false))),
+                PhpType::String,
+            ),
+        );
     }
     // Built-in PDOStatement
     if cn == "PDOStatement" {
-        obj.properties.insert("__sql".to_string(), Val::new(PhpValue::Long(0), PhpType::Null));
-        obj.properties.insert("__rows".to_string(), Val::new(
-            PhpValue::Array(Box::default()), PhpType::Array));
-        obj.properties.insert("__pos".to_string(), Val::new(PhpValue::Long(0), PhpType::Long));
-        obj.properties.insert("__params".to_string(), Val::new(
-            PhpValue::Array(Box::default()), PhpType::Array));
-        obj.properties.insert("__row_count".to_string(), Val::new(PhpValue::Long(0), PhpType::Long));
+        obj.properties.insert(
+            "__sql".to_string(),
+            Val::new(PhpValue::Long(0), PhpType::Null),
+        );
+        obj.properties.insert(
+            "__rows".to_string(),
+            Val::new(PhpValue::Array(Box::default()), PhpType::Array),
+        );
+        obj.properties.insert(
+            "__pos".to_string(),
+            Val::new(PhpValue::Long(0), PhpType::Long),
+        );
+        obj.properties.insert(
+            "__params".to_string(),
+            Val::new(PhpValue::Array(Box::default()), PhpType::Array),
+        );
+        obj.properties.insert(
+            "__row_count".to_string(),
+            Val::new(PhpValue::Long(0), PhpType::Long),
+        );
     }
     // Built-in Throwable constructors (Exception, RuntimeException, …) store
     // their `message`/`code`/`file` from the constructor call's args. Those
@@ -2362,13 +2475,17 @@ pub fn execute_do_method_call(
                 // Second argument: DateTimeZone object or timezone string
                 let (tz_offset, tz_name) = if let Some(tz_arg) = args.get(1) {
                     if let PhpValue::Object(ref o) = tz_arg.value {
-                        let name = o.properties.get("name")
+                        let name = o
+                            .properties
+                            .get("name")
                             .map(crate::engine::operators::zval_get_string)
                             .map(|s| s.as_str().to_string())
                             .unwrap_or_else(|| "UTC".to_string());
                         (crate::php::datetime::timezone_offset_at(&name, ts), name)
                     } else {
-                        let name = crate::engine::operators::zval_get_string(tz_arg).as_str().to_string();
+                        let name = crate::engine::operators::zval_get_string(tz_arg)
+                            .as_str()
+                            .to_string();
                         (crate::php::datetime::timezone_offset_at(&name, ts), name)
                     }
                 } else {
@@ -2387,7 +2504,9 @@ pub fn execute_do_method_call(
                     o.properties.insert(
                         "timezone_name".to_string(),
                         Val::new(
-                            PhpValue::String(Box::new(crate::engine::string::string_init(&tz_name, false))),
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &tz_name, false,
+                            ))),
                             PhpType::String,
                         ),
                     );
@@ -2430,8 +2549,14 @@ pub fn execute_do_method_call(
                     .map(|s| s.as_str().to_string())
                     .unwrap_or_else(|| "UTC".to_string());
                 // Apply timezone offset to the timestamp before formatting
-                let dt = crate::php::datetime::timestamp_to_datetime_struct((ts + tz_offset) as u64);
-                let formatted = crate::php::datetime::format_datetime_tz(fmt.as_str(), &dt, tz_offset, &tz_name);
+                let dt =
+                    crate::php::datetime::timestamp_to_datetime_struct((ts + tz_offset) as u64);
+                let formatted = crate::php::datetime::format_datetime_tz(
+                    fmt.as_str(),
+                    &dt,
+                    tz_offset,
+                    &tz_name,
+                );
                 let result = Val::new(
                     PhpValue::String(Box::new(crate::engine::string::string_init(
                         &formatted, false,
@@ -2465,7 +2590,9 @@ pub fn execute_do_method_call(
                 tz_obj.properties.insert(
                     "name".to_string(),
                     Val::new(
-                        PhpValue::String(Box::new(crate::engine::string::string_init(&tz_name, false))),
+                        PhpValue::String(Box::new(crate::engine::string::string_init(
+                            &tz_name, false,
+                        ))),
                         PhpType::String,
                     ),
                 );
@@ -2480,7 +2607,9 @@ pub fn execute_do_method_call(
                     .first()
                     .and_then(|v| {
                         if let PhpValue::Object(ref o) = v.value {
-                            o.properties.get("name").map(crate::engine::operators::zval_get_string)
+                            o.properties
+                                .get("name")
+                                .map(crate::engine::operators::zval_get_string)
                         } else {
                             Some(crate::engine::operators::zval_get_string(v))
                         }
@@ -2488,7 +2617,9 @@ pub fn execute_do_method_call(
                     .map(|s| s.as_str().to_string())
                     .unwrap_or_else(|| "UTC".to_string());
                 let tz_offset = {
-                    let ts = obj.properties.get("timestamp")
+                    let ts = obj
+                        .properties
+                        .get("timestamp")
                         .map(crate::engine::operators::zval_get_long)
                         .unwrap_or(0);
                     crate::php::datetime::timezone_offset_at(&tz_name, ts)
@@ -2502,7 +2633,9 @@ pub fn execute_do_method_call(
                     o.properties.insert(
                         "timezone_name".to_string(),
                         Val::new(
-                            PhpValue::String(Box::new(crate::engine::string::string_init(&tz_name, false))),
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &tz_name, false,
+                            ))),
                             PhpType::String,
                         ),
                     );
@@ -2593,7 +2726,9 @@ pub fn execute_do_method_call(
                     o.properties.insert(
                         "name".to_string(),
                         Val::new(
-                            PhpValue::String(Box::new(crate::engine::string::string_init(&tz_name, false))),
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &tz_name, false,
+                            ))),
                             PhpType::String,
                         ),
                     );
@@ -2632,7 +2767,9 @@ pub fn execute_do_method_call(
             let (base, _names_base) = execute_data.call_arg_stack.pop().unwrap_or((0, 0));
             let m_args: Vec<Val> = execute_data.call_args.drain(base..).collect();
             let mn = method_name.as_str();
-            let state = obj.properties.get("__state")
+            let state = obj
+                .properties
+                .get("__state")
                 .map(crate::engine::operators::zval_get_long)
                 .unwrap_or(0);
             let null_val = Val::new(PhpValue::Long(0), PhpType::Null);
@@ -2645,24 +2782,33 @@ pub fn execute_do_method_call(
                 return Ok(ExecResult::Continue);
             }
             if mn == "current" {
-                let result = obj.properties.get("__current_value")
-                    .map(clone_val).unwrap_or_else(|| clone_val(&null_val));
+                let result = obj
+                    .properties
+                    .get("__current_value")
+                    .map(clone_val)
+                    .unwrap_or_else(|| clone_val(&null_val));
                 if let Some(slot) = result_slot(op) {
                     execute_data.set_temp(slot, result.clone());
                 }
                 return Ok(ExecResult::Continue);
             }
             if mn == "key" {
-                let result = obj.properties.get("__current_key")
-                    .map(clone_val).unwrap_or_else(|| clone_val(&null_val));
+                let result = obj
+                    .properties
+                    .get("__current_key")
+                    .map(clone_val)
+                    .unwrap_or_else(|| clone_val(&null_val));
                 if let Some(slot) = result_slot(op) {
                     execute_data.set_temp(slot, result.clone());
                 }
                 return Ok(ExecResult::Continue);
             }
             if mn == "getReturn" {
-                let result = obj.properties.get("__return_value")
-                    .map(clone_val).unwrap_or_else(|| clone_val(&null_val));
+                let result = obj
+                    .properties
+                    .get("__return_value")
+                    .map(clone_val)
+                    .unwrap_or_else(|| clone_val(&null_val));
                 if let Some(slot) = result_slot(op) {
                     execute_data.set_temp(slot, result.clone());
                 }
@@ -2671,14 +2817,19 @@ pub fn execute_do_method_call(
             if mn == "rewind" || mn == "next" || mn == "send" {
                 // For send(), get the value to pass to the yield expression
                 let send_val = if mn == "send" {
-                    Some(if !m_args.is_empty() { clone_val(&m_args[0]) }
-                         else { clone_val(&null_val) })
+                    Some(if !m_args.is_empty() {
+                        clone_val(&m_args[0])
+                    } else {
+                        clone_val(&null_val)
+                    })
                 } else {
                     None
                 };
 
                 // Get the generator's frame index
-                let frame_idx = obj.properties.get("__frame_index")
+                let frame_idx = obj
+                    .properties
+                    .get("__frame_index")
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(0) as usize;
 
@@ -2705,7 +2856,8 @@ pub fn execute_do_method_call(
                 let saved_try_stack = std::mem::take(&mut execute_data.try_stack);
 
                 // Take the generator frame out
-                let gen_frame = std::mem::replace(&mut execute_data.fiber_frames[frame_idx],
+                let gen_frame = std::mem::replace(
+                    &mut execute_data.fiber_frames[frame_idx],
                     super::execute_data::FiberFrame {
                         op_array: super::opcodes::OpArray::new(String::new()),
                         current_op: 0,
@@ -2719,13 +2871,15 @@ pub fn execute_do_method_call(
                         ref_param_bindings: std::collections::HashMap::new(),
                         global_imports: std::collections::HashSet::new(),
                         try_stack: Vec::new(),
-                    });
+                    },
+                );
 
                 // Install the generator's state into ExecuteData
                 execute_data.op_array = Some(gen_frame.op_array);
                 execute_data.current_op = gen_frame.current_op;
                 execute_data.temp_vars = gen_frame.temp_vars;
-                execute_data.symbol_table = gen_frame.symbol_table
+                execute_data.symbol_table = gen_frame
+                    .symbol_table
                     .or_else(|| Some(crate::engine::types::PhpArray::new()));
                 execute_data.ref_caller_scope = gen_frame.ref_caller_scope;
                 execute_data.call_args = gen_frame.call_args;
@@ -2738,15 +2892,37 @@ pub fn execute_do_method_call(
 
                 // If this is the first call (rewind/next from state 0), bind the parameters
                 if state == 0 {
-                    let param_str = obj.properties.get("__param_names")
-                        .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+                    let param_str = obj
+                        .properties
+                        .get("__param_names")
+                        .map(|v| {
+                            crate::engine::operators::zval_get_string(v)
+                                .as_str()
+                                .to_string()
+                        })
                         .unwrap_or_default();
-                    let variadic = obj.properties.get("__variadic_param")
-                        .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+                    let variadic = obj
+                        .properties
+                        .get("__variadic_param")
+                        .map(|v| {
+                            crate::engine::operators::zval_get_string(v)
+                                .as_str()
+                                .to_string()
+                        })
                         .unwrap_or_default();
-                    let variadic_opt: Option<String> = if variadic.is_empty() { None } else { Some(variadic.clone()) };
-                    let ref_params_str = obj.properties.get("__ref_params")
-                        .map(|v| crate::engine::operators::zval_get_string(v).as_str().to_string())
+                    let variadic_opt: Option<String> = if variadic.is_empty() {
+                        None
+                    } else {
+                        Some(variadic.clone())
+                    };
+                    let ref_params_str = obj
+                        .properties
+                        .get("__ref_params")
+                        .map(|v| {
+                            crate::engine::operators::zval_get_string(v)
+                                .as_str()
+                                .to_string()
+                        })
                         .unwrap_or_default();
                     let ref_params: Vec<bool> = if ref_params_str.is_empty() {
                         Vec::new()
@@ -2801,7 +2977,10 @@ pub fn execute_do_method_call(
                 };
 
                 // Extract the generator's current state
-                let gen_op_array = execute_data.op_array.take().unwrap_or_else(|| super::opcodes::OpArray::new(String::new()));
+                let gen_op_array = execute_data
+                    .op_array
+                    .take()
+                    .unwrap_or_else(|| super::opcodes::OpArray::new(String::new()));
                 let gen_current_op = execute_data.current_op;
                 let gen_temps = std::mem::take(&mut execute_data.temp_vars);
                 let gen_symbol_table = execute_data.symbol_table.take();
@@ -2848,27 +3027,41 @@ pub fn execute_do_method_call(
                 // Update the Generator object's properties
                 let mut updated = crate::engine::types::PhpObject::new("Generator");
                 updated.properties = obj.properties.clone();
-                updated.properties.insert("__state".to_string(),
-                    Val::new(PhpValue::Long(new_state), PhpType::Long));
+                updated.properties.insert(
+                    "__state".to_string(),
+                    Val::new(PhpValue::Long(new_state), PhpType::Long),
+                );
                 if let Some(ref yv) = yielded {
-                    updated.properties.insert("__current_value".to_string(), clone_val(yv));
+                    updated
+                        .properties
+                        .insert("__current_value".to_string(), clone_val(yv));
                     // Use the yielded key if provided, otherwise auto-increment
                     if let Some(ref yk) = yielded_key {
                         if yk.get_type() != PhpType::Null {
-                            updated.properties.insert("__current_key".to_string(), clone_val(yk));
+                            updated
+                                .properties
+                                .insert("__current_key".to_string(), clone_val(yk));
                         } else {
-                            let old_key = obj.properties.get("__current_key")
+                            let old_key = obj
+                                .properties
+                                .get("__current_key")
                                 .map(crate::engine::operators::zval_get_long)
                                 .unwrap_or(-1);
-                            updated.properties.insert("__current_key".to_string(),
-                                Val::new(PhpValue::Long(old_key + 1), PhpType::Long));
+                            updated.properties.insert(
+                                "__current_key".to_string(),
+                                Val::new(PhpValue::Long(old_key + 1), PhpType::Long),
+                            );
                         }
                     } else {
-                        let old_key = obj.properties.get("__current_key")
+                        let old_key = obj
+                            .properties
+                            .get("__current_key")
                             .map(crate::engine::operators::zval_get_long)
                             .unwrap_or(-1);
-                        updated.properties.insert("__current_key".to_string(),
-                            Val::new(PhpValue::Long(old_key + 1), PhpType::Long));
+                        updated.properties.insert(
+                            "__current_key".to_string(),
+                            Val::new(PhpValue::Long(old_key + 1), PhpType::Long),
+                        );
                     }
                 }
                 if let Some(rv) = return_val {
@@ -2881,11 +3074,17 @@ pub fn execute_do_method_call(
                 {
                     let n = name.as_str();
                     let clean = n.strip_prefix('$').unwrap_or(n);
-                    execute_data.set_var(clean, Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object));
+                    execute_data.set_var(
+                        clean,
+                        Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object),
+                    );
                 } else if is_temp_ref(&op.op2)
                     && let PhpValue::Long(idx) = op.op2.value
                 {
-                    execute_data.set_temp(idx as usize, Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object));
+                    execute_data.set_temp(
+                        idx as usize,
+                        Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object),
+                    );
                 }
 
                 // Return the yielded value (for send()) or null
@@ -2906,7 +3105,10 @@ pub fn execute_do_method_call(
             let mn = method_name.as_str();
 
             if mn == "__construct" {
-                let callable = args.first().map(clone_val).unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
+                let callable = args
+                    .first()
+                    .map(clone_val)
+                    .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut o) = updated.value {
                     o.properties.insert("__callable".to_string(), callable);
@@ -2929,14 +3131,38 @@ pub fn execute_do_method_call(
             }
 
             // State query methods
-            if mn == "isStarted" || mn == "isSuspended" || mn == "isTerminated" || mn == "isRunning" {
-                let state = obj.properties.get("__state")
+            if mn == "isStarted" || mn == "isSuspended" || mn == "isTerminated" || mn == "isRunning"
+            {
+                let state = obj
+                    .properties
+                    .get("__state")
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(0);
                 let result = match mn {
-                    "isStarted" => Val::new(PhpValue::Long(if state >= 1 { 1 } else { 0 }), if state >= 1 { PhpType::True } else { PhpType::False }),
-                    "isSuspended" => Val::new(PhpValue::Long(if state == 2 { 1 } else { 0 }), if state == 2 { PhpType::True } else { PhpType::False }),
-                    "isTerminated" => Val::new(PhpValue::Long(if state == 3 { 1 } else { 0 }), if state == 3 { PhpType::True } else { PhpType::False }),
+                    "isStarted" => Val::new(
+                        PhpValue::Long(if state >= 1 { 1 } else { 0 }),
+                        if state >= 1 {
+                            PhpType::True
+                        } else {
+                            PhpType::False
+                        },
+                    ),
+                    "isSuspended" => Val::new(
+                        PhpValue::Long(if state == 2 { 1 } else { 0 }),
+                        if state == 2 {
+                            PhpType::True
+                        } else {
+                            PhpType::False
+                        },
+                    ),
+                    "isTerminated" => Val::new(
+                        PhpValue::Long(if state == 3 { 1 } else { 0 }),
+                        if state == 3 {
+                            PhpType::True
+                        } else {
+                            PhpType::False
+                        },
+                    ),
                     "isRunning" => Val::new(PhpValue::Long(0), PhpType::False),
                     _ => unreachable!(),
                 };
@@ -2947,7 +3173,9 @@ pub fn execute_do_method_call(
             }
 
             if mn == "getReturn" {
-                let ret = obj.properties.get("__return_value")
+                let ret = obj
+                    .properties
+                    .get("__return_value")
                     .map(clone_val)
                     .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
                 if let Some(slot) = result_slot(op) {
@@ -2957,7 +3185,9 @@ pub fn execute_do_method_call(
             }
 
             if mn == "start" || mn == "resume" {
-                let state = obj.properties.get("__state")
+                let state = obj
+                    .properties
+                    .get("__state")
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(0);
                 // start: state must be pending(0); resume: state must be suspended(2)
@@ -2968,10 +3198,14 @@ pub fn execute_do_method_call(
                     return Ok(ExecResult::Continue);
                 }
 
-                let callable = obj.properties.get("__callable")
+                let callable = obj
+                    .properties
+                    .get("__callable")
                     .map(clone_val)
                     .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
-                let frame_index = obj.properties.get("__frame_index")
+                let frame_index = obj
+                    .properties
+                    .get("__frame_index")
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(-1);
 
@@ -3046,10 +3280,17 @@ pub fn execute_do_method_call(
                         let ref_params = func_op_array.ref_params.clone();
                         let param_defaults = func_op_array.param_defaults.clone();
                         super::dispatch_handlers::bind_call_args(
-                            execute_data, &param_names, &args, &arg_names,
-                            &variadic_param, &ref_params, &arg_by_ref, &param_defaults,
+                            execute_data,
+                            &param_names,
+                            &args,
+                            &arg_names,
+                            &variadic_param,
+                            &ref_params,
+                            &arg_by_ref,
+                            &param_defaults,
                         );
-                        let (_status, return_val) = super::execute::execute_ex_returning(execute_data, &func_op_array);
+                        let (_status, return_val) =
+                            super::execute::execute_ex_returning(execute_data, &func_op_array);
                         if execute_data.fiber_suspend_requested.is_some() {
                             // Suspended: save the fiber frame
                             // Note: ref_caller_scope, global_imports, and ref_param_bindings
@@ -3073,8 +3314,14 @@ pub fn execute_do_method_call(
                             suspend_value = execute_data.fiber_suspend_requested.take();
                             let mut updated = clone_val(&obj_val);
                             if let PhpValue::Object(ref mut o) = updated.value {
-                                o.properties.insert("__state".to_string(), Val::new(PhpValue::Long(2), PhpType::Long));
-                                o.properties.insert("__frame_index".to_string(), Val::new(PhpValue::Long(idx as i64), PhpType::Long));
+                                o.properties.insert(
+                                    "__state".to_string(),
+                                    Val::new(PhpValue::Long(2), PhpType::Long),
+                                );
+                                o.properties.insert(
+                                    "__frame_index".to_string(),
+                                    Val::new(PhpValue::Long(idx as i64), PhpType::Long),
+                                );
                             }
                             fiber_updated = Some(updated);
                         } else {
@@ -3082,19 +3329,34 @@ pub fn execute_do_method_call(
                             suspend_value = None;
                             let mut updated = clone_val(&obj_val);
                             if let PhpValue::Object(ref mut o) = updated.value {
-                                o.properties.insert("__state".to_string(), Val::new(PhpValue::Long(3), PhpType::Long));
-                                o.properties.insert("__return_value".to_string(), return_val.unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null)));
+                                o.properties.insert(
+                                    "__state".to_string(),
+                                    Val::new(PhpValue::Long(3), PhpType::Long),
+                                );
+                                o.properties.insert(
+                                    "__return_value".to_string(),
+                                    return_val.unwrap_or_else(|| {
+                                        Val::new(PhpValue::Long(0), PhpType::Null)
+                                    }),
+                                );
                             }
                             fiber_updated = Some(updated);
                         }
                     } else {
                         // Built-in callable or unresolved — run via invoke_callable
                         execute_data.symbol_table = Some(crate::engine::types::PhpArray::new());
-                        let _ = crate::engine::vm::callable::invoke_callable(execute_data, &callable, &args);
+                        let _ = crate::engine::vm::callable::invoke_callable(
+                            execute_data,
+                            &callable,
+                            &args,
+                        );
                         suspend_value = execute_data.fiber_suspend_requested.take();
                         let mut updated = clone_val(&obj_val);
                         if let PhpValue::Object(ref mut o) = updated.value {
-                            o.properties.insert("__state".to_string(), Val::new(PhpValue::Long(3), PhpType::Long));
+                            o.properties.insert(
+                                "__state".to_string(),
+                                Val::new(PhpValue::Long(3), PhpType::Long),
+                            );
                         }
                         fiber_updated = Some(updated);
                     }
@@ -3120,7 +3382,8 @@ pub fn execute_do_method_call(
                             global_imports: std::collections::HashSet::new(),
                             try_stack: Vec::new(),
                         };
-                        let frame_slot = std::mem::replace(&mut execute_data.fiber_frames[idx], empty_frame);
+                        let frame_slot =
+                            std::mem::replace(&mut execute_data.fiber_frames[idx], empty_frame);
                         let crate::engine::vm::execute_data::FiberFrame {
                             op_array,
                             current_op,
@@ -3153,7 +3416,9 @@ pub fn execute_do_method_call(
 
                         // Place the resume value in the result slot of the DoFCall
                         // that called Fiber::suspend() (at current_op - 1)
-                        let resume_value = args.first().map(clone_val)
+                        let resume_value = args
+                            .first()
+                            .map(clone_val)
                             .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
                         let op_array_ref = execute_data.op_array.as_ref().unwrap();
                         if execute_data.current_op > 0 {
@@ -3170,7 +3435,10 @@ pub fn execute_do_method_call(
                         // Continue execution using execute_ex_resume (doesn't reset current_op)
                         // execute_ex_resume reads from execute_data.op_array, so keep it installed.
                         let (_status, return_val) = super::execute::execute_ex_resume(execute_data);
-                        let op_array_for_exec = execute_data.op_array.take().unwrap_or(super::opcodes::OpArray::with_capacity(0, String::new()));
+                        let op_array_for_exec = execute_data
+                            .op_array
+                            .take()
+                            .unwrap_or(super::opcodes::OpArray::with_capacity(0, String::new()));
 
                         if execute_data.fiber_suspend_requested.is_some() {
                             // Suspended again: save the updated frame
@@ -3194,31 +3462,49 @@ pub fn execute_do_method_call(
                             suspend_value = execute_data.fiber_suspend_requested.take();
                             let mut updated = clone_val(&obj_val);
                             if let PhpValue::Object(ref mut o) = updated.value {
-                                o.properties.insert("__state".to_string(), Val::new(PhpValue::Long(2), PhpType::Long));
+                                o.properties.insert(
+                                    "__state".to_string(),
+                                    Val::new(PhpValue::Long(2), PhpType::Long),
+                                );
                             }
                             fiber_updated = Some(updated);
                         } else {
                             // Terminated: capture return value, free the frame
-                            execute_data.fiber_frames[idx] = crate::engine::vm::execute_data::FiberFrame {
-                                op_array: super::opcodes::OpArray::with_capacity(0, String::new()),
-                                current_op: 0,
-                                temp_vars: Vec::new(),
-                                symbol_table: None,
-                                call_args: Vec::new(),
-                                call_arg_stack: Vec::new(),
-                                call_arg_names: Vec::new(),
-                                call_arg_by_ref: Vec::new(),
-                                ref_caller_scope: None,
-                                ref_param_bindings: std::collections::HashMap::new(),
-                                global_imports: std::collections::HashSet::new(),
-                                try_stack: Vec::new(),
-                            };
+                            execute_data.fiber_frames[idx] =
+                                crate::engine::vm::execute_data::FiberFrame {
+                                    op_array: super::opcodes::OpArray::with_capacity(
+                                        0,
+                                        String::new(),
+                                    ),
+                                    current_op: 0,
+                                    temp_vars: Vec::new(),
+                                    symbol_table: None,
+                                    call_args: Vec::new(),
+                                    call_arg_stack: Vec::new(),
+                                    call_arg_names: Vec::new(),
+                                    call_arg_by_ref: Vec::new(),
+                                    ref_caller_scope: None,
+                                    ref_param_bindings: std::collections::HashMap::new(),
+                                    global_imports: std::collections::HashSet::new(),
+                                    try_stack: Vec::new(),
+                                };
                             suspend_value = None;
                             let mut updated = clone_val(&obj_val);
                             if let PhpValue::Object(ref mut o) = updated.value {
-                                o.properties.insert("__state".to_string(), Val::new(PhpValue::Long(3), PhpType::Long));
-                                o.properties.insert("__return_value".to_string(), return_val.unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null)));
-                                o.properties.insert("__frame_index".to_string(), Val::new(PhpValue::Long(-1), PhpType::Long));
+                                o.properties.insert(
+                                    "__state".to_string(),
+                                    Val::new(PhpValue::Long(3), PhpType::Long),
+                                );
+                                o.properties.insert(
+                                    "__return_value".to_string(),
+                                    return_val.unwrap_or_else(|| {
+                                        Val::new(PhpValue::Long(0), PhpType::Null)
+                                    }),
+                                );
+                                o.properties.insert(
+                                    "__frame_index".to_string(),
+                                    Val::new(PhpValue::Long(-1), PhpType::Long),
+                                );
                             }
                             fiber_updated = Some(updated);
                         }
@@ -3262,7 +3548,8 @@ pub fn execute_do_method_call(
                 }
 
                 // Return the suspend value (or null if terminated)
-                let result = suspend_value.unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
+                let result =
+                    suspend_value.unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
                 if let Some(slot) = result_slot(op) {
                     execute_data.set_temp(slot, result);
                 }
@@ -3280,9 +3567,7 @@ pub fn execute_do_method_call(
                 .properties
                 .get("__storage")
                 .map(clone_val)
-                .unwrap_or_else(|| {
-                    Val::new(PhpValue::Array(Box::default()), PhpType::Array)
-                });
+                .unwrap_or_else(|| Val::new(PhpValue::Array(Box::default()), PhpType::Array));
             let index = obj
                 .properties
                 .get("__index")
@@ -3326,10 +3611,7 @@ pub fn execute_do_method_call(
                     }
                 }
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(
-                        slot,
-                        Val::new(PhpValue::Long(0), PhpType::Null),
-                    );
+                    execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null));
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -3384,9 +3666,10 @@ pub fn execute_do_method_call(
                     arr.ar_data.get(index as usize).and_then(|b| {
                         b.key.as_ref().map(|s| {
                             Val::new(
-                                PhpValue::String(Box::new(
-                                    crate::engine::string::string_init(s.as_str(), false),
-                                )),
+                                PhpValue::String(Box::new(crate::engine::string::string_init(
+                                    s.as_str(),
+                                    false,
+                                ))),
                                 PhpType::String,
                             )
                         })
@@ -3477,7 +3760,11 @@ pub fn execute_do_method_call(
                         slot,
                         Val::new(
                             PhpValue::Long(if exists { 1 } else { 0 }),
-                            if exists { PhpType::True } else { PhpType::False },
+                            if exists {
+                                PhpType::True
+                            } else {
+                                PhpType::False
+                            },
                         ),
                     );
                 }
@@ -3488,11 +3775,9 @@ pub fn execute_do_method_call(
                 let val = if let PhpValue::Array(ref arr) = storage.value {
                     if let Some(key_val) = args.first() {
                         if let PhpValue::Long(k) = key_val.value {
-                            crate::engine::hash::hash_index_find(arr, k as u64)
-                                .map(clone_val)
+                            crate::engine::hash::hash_index_find(arr, k as u64).map(clone_val)
                         } else if let PhpValue::String(ref s) = key_val.value {
-                            let key =
-                                crate::engine::string::string_init(s.as_str(), false);
+                            let key = crate::engine::string::string_init(s.as_str(), false);
                             crate::engine::hash::hash_find(arr, &key).map(clone_val)
                         } else {
                             None
@@ -3530,8 +3815,7 @@ pub fn execute_do_method_call(
                             0,
                         );
                     } else if let PhpValue::String(ref s) = kv.value {
-                        let key =
-                            crate::engine::string::string_init(s.as_str(), false);
+                        let key = crate::engine::string::string_init(s.as_str(), false);
                         let _ = crate::engine::hash::hash_add_or_update(
                             arr,
                             Some(&key),
@@ -3567,10 +3851,8 @@ pub fn execute_do_method_call(
                         let _ = crate::engine::hash::hash_del(arr, &key);
                     } else {
                         let k = crate::engine::operators::zval_get_long(kv) as u64;
-                        if let Some(pos) = arr
-                            .ar_data
-                            .iter()
-                            .position(|b| b.h == k && b.key.is_none())
+                        if let Some(pos) =
+                            arr.ar_data.iter().position(|b| b.h == k && b.key.is_none())
                         {
                             arr.ar_data.remove(pos);
                             arr.n_num_of_elements -= 1;
@@ -3597,7 +3879,9 @@ pub fn execute_do_method_call(
             let (base, _names_base) = execute_data.call_arg_stack.pop().unwrap_or((0, 0));
             let args: Vec<Val> = execute_data.call_args.drain(base..).collect();
             let mn = method_name.as_str();
-            let mut storage = obj.properties.get("__storage")
+            let mut storage = obj
+                .properties
+                .get("__storage")
                 .map(clone_val)
                 .unwrap_or_else(|| Val::new(PhpValue::Array(Box::default()), PhpType::Array));
 
@@ -3607,20 +3891,30 @@ pub fn execute_do_method_call(
                     if let PhpValue::Array(ref mut arr) = storage.value {
                         let next_idx = arr.ar_data.len() as u64;
                         let _ = crate::engine::hash::hash_add_or_update(
-                            arr, None, next_idx,
-                            args.first().map(clone_val).unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null)),
+                            arr,
+                            None,
+                            next_idx,
+                            args.first()
+                                .map(clone_val)
+                                .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null)),
                             0,
                         );
                     }
                     o.properties.insert("__storage".to_string(), storage);
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null)); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null));
+                }
                 return Ok(ExecResult::Continue);
             }
 
@@ -3633,54 +3927,91 @@ pub fn execute_do_method_call(
                     } else {
                         clone_val(&arr.ar_data.first().unwrap().val)
                     }
-                } else { Val::new(PhpValue::Long(0), PhpType::Null) };
+                } else {
+                    Val::new(PhpValue::Long(0), PhpType::Null)
+                };
 
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut o) = updated.value
                     && let PhpValue::Array(ref mut arr) = storage.value
                 {
                     if !arr.ar_data.is_empty() {
-                        if mn == "pop" { arr.ar_data.pop(); }
-                        else { arr.ar_data.remove(0); }
+                        if mn == "pop" {
+                            arr.ar_data.pop();
+                        } else {
+                            arr.ar_data.remove(0);
+                        }
                     }
                     o.properties.insert("__storage".to_string(), storage);
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "top" {
                 let result = if let PhpValue::Array(ref arr) = storage.value {
-                    if arr.ar_data.is_empty() { Val::new(PhpValue::Long(0), PhpType::Null) }
-                    else { clone_val(&arr.ar_data.last().unwrap().val) }
-                } else { Val::new(PhpValue::Long(0), PhpType::Null) };
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                    if arr.ar_data.is_empty() {
+                        Val::new(PhpValue::Long(0), PhpType::Null)
+                    } else {
+                        clone_val(&arr.ar_data.last().unwrap().val)
+                    }
+                } else {
+                    Val::new(PhpValue::Long(0), PhpType::Null)
+                };
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "bottom" {
                 let result = if let PhpValue::Array(ref arr) = storage.value {
-                    if arr.ar_data.is_empty() { Val::new(PhpValue::Long(0), PhpType::Null) }
-                    else { clone_val(&arr.ar_data.first().unwrap().val) }
-                } else { Val::new(PhpValue::Long(0), PhpType::Null) };
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                    if arr.ar_data.is_empty() {
+                        Val::new(PhpValue::Long(0), PhpType::Null)
+                    } else {
+                        clone_val(&arr.ar_data.first().unwrap().val)
+                    }
+                } else {
+                    Val::new(PhpValue::Long(0), PhpType::Null)
+                };
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "count" || mn == "isEmpty" {
-                let cnt = if let PhpValue::Array(ref arr) = storage.value { arr.ar_data.len() as i64 } else { 0 };
+                let cnt = if let PhpValue::Array(ref arr) = storage.value {
+                    arr.ar_data.len() as i64
+                } else {
+                    0
+                };
                 if mn == "count" {
-                    if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, Val::new(PhpValue::Long(cnt), PhpType::Long)); }
+                    if let Some(slot) = result_slot(op) {
+                        execute_data.set_temp(slot, Val::new(PhpValue::Long(cnt), PhpType::Long));
+                    }
                 } else {
                     let empty = cnt == 0;
                     if let Some(slot) = result_slot(op) {
-                        execute_data.set_temp(slot, Val::new(PhpValue::Long(if empty {1} else {0}), if empty {PhpType::True} else {PhpType::False}));
+                        execute_data.set_temp(
+                            slot,
+                            Val::new(
+                                PhpValue::Long(if empty { 1 } else { 0 }),
+                                if empty { PhpType::True } else { PhpType::False },
+                            ),
+                        );
                     }
                 }
                 return Ok(ExecResult::Continue);
@@ -3694,45 +4025,72 @@ pub fn execute_do_method_call(
             let mn = method_name.as_str();
 
             if mn == "__construct" {
-                let path = args.first().map(crate::engine::operators::zval_get_string)
+                let path = args
+                    .first()
+                    .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| crate::engine::string::string_init(".", false));
-                let entries = crate::php::filesystem::php_scandir(path.as_str())
-                    .unwrap_or_default();
+                let entries =
+                    crate::php::filesystem::php_scandir(path.as_str()).unwrap_or_default();
                 let mut arr = PhpArray::new();
                 for e in entries {
                     let idx = arr.ar_data.len() as u64;
                     let _ = crate::engine::hash::hash_add_or_update(
-                        &mut arr, None, idx,
-                        Val::new(PhpValue::String(Box::new(crate::engine::string::string_init(&e, false))), PhpType::String),
+                        &mut arr,
+                        None,
+                        idx,
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &e, false,
+                            ))),
+                            PhpType::String,
+                        ),
                         0,
                     );
                 }
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut o) = updated.value {
-                    o.properties.insert("__path".to_string(),
-                        Val::new(PhpValue::String(Box::new(path)), PhpType::String));
-                    o.properties.insert("__entries".to_string(),
-                        Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array));
-                    o.properties.insert("__index".to_string(),
-                        Val::new(PhpValue::Long(0), PhpType::Long));
+                    o.properties.insert(
+                        "__path".to_string(),
+                        Val::new(PhpValue::String(Box::new(path)), PhpType::String),
+                    );
+                    o.properties.insert(
+                        "__entries".to_string(),
+                        Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array),
+                    );
+                    o.properties.insert(
+                        "__index".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::Long),
+                    );
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null)); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null));
+                }
                 return Ok(ExecResult::Continue);
             }
 
-            let entries = obj.properties.get("__entries")
+            let entries = obj
+                .properties
+                .get("__entries")
                 .map(clone_val)
                 .unwrap_or_else(|| Val::new(PhpValue::Array(Box::default()), PhpType::Array));
-            let index = obj.properties.get("__index")
+            let index = obj
+                .properties
+                .get("__index")
                 .map(crate::engine::operators::zval_get_long)
                 .unwrap_or(0);
-            let path = obj.properties.get("__path")
+            let path = obj
+                .properties
+                .get("__path")
                 .map(crate::engine::operators::zval_get_string)
                 .unwrap_or_else(|| crate::engine::string::string_init(".", false));
 
@@ -3749,18 +4107,35 @@ pub fn execute_do_method_call(
             if mn == "valid" {
                 let valid = if let PhpValue::Array(ref arr) = entries.value {
                     (index as usize) < arr.ar_data.len()
-                } else { false };
+                } else {
+                    false
+                };
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(if valid {1} else {0}), if valid {PhpType::True} else {PhpType::False}));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::Long(if valid { 1 } else { 0 }),
+                            if valid { PhpType::True } else { PhpType::False },
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "current" || mn == "getFilename" {
                 let result = get_current_filename()
-                    .map(|s| Val::new(PhpValue::String(Box::new(crate::engine::string::string_init(&s, false))), PhpType::String))
+                    .map(|s| {
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &s, false,
+                            ))),
+                            PhpType::String,
+                        )
+                    })
                     .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
 
@@ -3772,15 +4147,24 @@ pub fn execute_do_method_call(
                         } else {
                             format!("{}/{}", path.as_str(), f)
                         };
-                        Val::new(PhpValue::String(Box::new(crate::engine::string::string_init(&full, false))), PhpType::String)
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &full, false,
+                            ))),
+                            PhpType::String,
+                        )
                     })
                     .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "key" {
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, Val::new(PhpValue::Long(index), PhpType::Long)); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, Val::new(PhpValue::Long(index), PhpType::Long));
+                }
                 return Ok(ExecResult::Continue);
             }
 
@@ -3788,34 +4172,50 @@ pub fn execute_do_method_call(
                 let new_index = if mn == "next" { index + 1 } else { 0 };
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut o) = updated.value {
-                    o.properties.insert("__index".to_string(), Val::new(PhpValue::Long(new_index), PhpType::Long));
+                    o.properties.insert(
+                        "__index".to_string(),
+                        Val::new(PhpValue::Long(new_index), PhpType::Long),
+                    );
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null)); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null));
+                }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "getPath" {
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::String(Box::new(path)), PhpType::String));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(PhpValue::String(Box::new(path)), PhpType::String),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
         }
 
         // Built-in SplHeap/SplPriorityQueue methods
-        if class_name == "SplHeap" || class_name == "SplPriorityQueue"
-            || class_name == "SplMinHeap" || class_name == "SplMaxHeap"
+        if class_name == "SplHeap"
+            || class_name == "SplPriorityQueue"
+            || class_name == "SplMinHeap"
+            || class_name == "SplMaxHeap"
         {
             let (base, _names_base) = execute_data.call_arg_stack.pop().unwrap_or((0, 0));
             let args: Vec<Val> = execute_data.call_args.drain(base..).collect();
             let mn = method_name.as_str();
-            let mut storage = obj.properties.get("__storage")
+            let mut storage = obj
+                .properties
+                .get("__storage")
                 .map(clone_val)
                 .unwrap_or_else(|| Val::new(PhpValue::Array(Box::default()), PhpType::Array));
             let is_min_heap = class_name == "SplMinHeap";
@@ -3826,9 +4226,15 @@ pub fn execute_do_method_call(
                 use crate::engine::operators::{zval_get_long, zval_get_string};
                 let ord = match (&a.value, &b.value) {
                     (PhpValue::Long(x), PhpValue::Long(y)) => x.cmp(y),
-                    (PhpValue::Double(x), PhpValue::Double(y)) => x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal),
-                    (PhpValue::Long(x), PhpValue::Double(y)) => (*x as f64).partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal),
-                    (PhpValue::Double(x), PhpValue::Long(y)) => x.partial_cmp(&(*y as f64)).unwrap_or(std::cmp::Ordering::Equal),
+                    (PhpValue::Double(x), PhpValue::Double(y)) => {
+                        x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal)
+                    }
+                    (PhpValue::Long(x), PhpValue::Double(y)) => (*x as f64)
+                        .partial_cmp(y)
+                        .unwrap_or(std::cmp::Ordering::Equal),
+                    (PhpValue::Double(x), PhpValue::Long(y)) => x
+                        .partial_cmp(&(*y as f64))
+                        .unwrap_or(std::cmp::Ordering::Equal),
                     _ => {
                         let as_l = zval_get_long(a);
                         let bs_l = zval_get_long(b);
@@ -3850,18 +4256,39 @@ pub fn execute_do_method_call(
                 {
                     if class_name == "SplPriorityQueue" {
                         // Store as nested array [value, priority]
-                        let value = args.first().map(clone_val).unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
-                        let priority = args.get(1).map(clone_val).unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Long));
+                        let value = args
+                            .first()
+                            .map(clone_val)
+                            .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
+                        let priority = args
+                            .get(1)
+                            .map(clone_val)
+                            .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Long));
                         let mut pair = PhpArray::new();
-                        let _ = crate::engine::hash::hash_add_or_update(&mut pair, None, 0, value, 0);
-                        let _ = crate::engine::hash::hash_add_or_update(&mut pair, None, 1, priority, 0);
+                        let _ =
+                            crate::engine::hash::hash_add_or_update(&mut pair, None, 0, value, 0);
+                        let _ = crate::engine::hash::hash_add_or_update(
+                            &mut pair, None, 1, priority, 0,
+                        );
                         let idx = arr.ar_data.len() as u64;
-                        let _ = crate::engine::hash::hash_add_or_update(arr, None, idx,
-                            Val::new(PhpValue::Array(Box::new(pair)), PhpType::Array), 0);
+                        let _ = crate::engine::hash::hash_add_or_update(
+                            arr,
+                            None,
+                            idx,
+                            Val::new(PhpValue::Array(Box::new(pair)), PhpType::Array),
+                            0,
+                        );
                     } else {
                         let idx = arr.ar_data.len() as u64;
-                        let _ = crate::engine::hash::hash_add_or_update(arr, None, idx,
-                            args.first().map(clone_val).unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null)), 0);
+                        let _ = crate::engine::hash::hash_add_or_update(
+                            arr,
+                            None,
+                            idx,
+                            args.first()
+                                .map(clone_val)
+                                .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null)),
+                            0,
+                        );
                     }
                 }
                 // Write back the modified storage to the updated object
@@ -3869,12 +4296,18 @@ pub fn execute_do_method_call(
                     o.properties.insert("__storage".to_string(), storage);
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null)); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null));
+                }
                 return Ok(ExecResult::Continue);
             }
 
@@ -3887,27 +4320,51 @@ pub fn execute_do_method_call(
                         // Sort: for SplHeap/SplMaxHeap/SplPriorityQueue, max on top; for SplMinHeap, min on top
                         if class_name == "SplPriorityQueue" {
                             arr.ar_data.sort_by(|a, b| {
-                                let pa = if let PhpValue::Array(ref p) = a.val.value { p.ar_data.get(1).map(|b| &b.val).cloned() } else { None };
-                                let pb = if let PhpValue::Array(ref p) = b.val.value { p.ar_data.get(1).map(|b| &b.val).cloned() } else { None };
+                                let pa = if let PhpValue::Array(ref p) = a.val.value {
+                                    p.ar_data.get(1).map(|b| &b.val).cloned()
+                                } else {
+                                    None
+                                };
+                                let pb = if let PhpValue::Array(ref p) = b.val.value {
+                                    p.ar_data.get(1).map(|b| &b.val).cloned()
+                                } else {
+                                    None
+                                };
                                 match (pa, pb) {
                                     (Some(pa), Some(pb)) => {
-                                        if is_min_heap { compare_vals(&pb, &pa) } else { compare_vals(&pa, &pb) }
+                                        if is_min_heap {
+                                            compare_vals(&pb, &pa)
+                                        } else {
+                                            compare_vals(&pa, &pb)
+                                        }
                                     }
                                     _ => std::cmp::Ordering::Equal,
                                 }
                             });
                             // Extract first element's value (index 0 of the pair)
                             if let PhpValue::Array(ref pair) = arr.ar_data[0].val.value {
-                                if let Some(v) = pair.ar_data.first() { clone_val(&v.val) } else { Val::new(PhpValue::Long(0), PhpType::Null) }
-                            } else { Val::new(PhpValue::Long(0), PhpType::Null) }
+                                if let Some(v) = pair.ar_data.first() {
+                                    clone_val(&v.val)
+                                } else {
+                                    Val::new(PhpValue::Long(0), PhpType::Null)
+                                }
+                            } else {
+                                Val::new(PhpValue::Long(0), PhpType::Null)
+                            }
                         } else {
                             arr.ar_data.sort_by(|a, b| {
-                                if is_min_heap { compare_vals(&b.val, &a.val) } else { compare_vals(&a.val, &b.val) }
+                                if is_min_heap {
+                                    compare_vals(&b.val, &a.val)
+                                } else {
+                                    compare_vals(&a.val, &b.val)
+                                }
                             });
                             clone_val(&arr.ar_data[0].val)
                         }
                     }
-                } else { Val::new(PhpValue::Long(0), PhpType::Null) };
+                } else {
+                    Val::new(PhpValue::Long(0), PhpType::Null)
+                };
 
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut _o) = updated.value
@@ -3920,12 +4377,18 @@ pub fn execute_do_method_call(
                     o.properties.insert("__storage".to_string(), storage);
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
 
@@ -3936,49 +4399,91 @@ pub fn execute_do_method_call(
                     } else {
                         if class_name == "SplPriorityQueue" {
                             arr.ar_data.sort_by(|a, b| {
-                                let pa = if let PhpValue::Array(ref p) = a.val.value { p.ar_data.get(1).map(|b| &b.val).cloned() } else { None };
-                                let pb = if let PhpValue::Array(ref p) = b.val.value { p.ar_data.get(1).map(|b| &b.val).cloned() } else { None };
+                                let pa = if let PhpValue::Array(ref p) = a.val.value {
+                                    p.ar_data.get(1).map(|b| &b.val).cloned()
+                                } else {
+                                    None
+                                };
+                                let pb = if let PhpValue::Array(ref p) = b.val.value {
+                                    p.ar_data.get(1).map(|b| &b.val).cloned()
+                                } else {
+                                    None
+                                };
                                 match (pa, pb) {
                                     (Some(pa), Some(pb)) => {
-                                        if is_min_heap { compare_vals(&pb, &pa) } else { compare_vals(&pa, &pb) }
+                                        if is_min_heap {
+                                            compare_vals(&pb, &pa)
+                                        } else {
+                                            compare_vals(&pa, &pb)
+                                        }
                                     }
                                     _ => std::cmp::Ordering::Equal,
                                 }
                             });
                             if let PhpValue::Array(ref pair) = arr.ar_data[0].val.value {
-                                if let Some(v) = pair.ar_data.first() { clone_val(&v.val) } else { Val::new(PhpValue::Long(0), PhpType::Null) }
-                            } else { Val::new(PhpValue::Long(0), PhpType::Null) }
+                                if let Some(v) = pair.ar_data.first() {
+                                    clone_val(&v.val)
+                                } else {
+                                    Val::new(PhpValue::Long(0), PhpType::Null)
+                                }
+                            } else {
+                                Val::new(PhpValue::Long(0), PhpType::Null)
+                            }
                         } else {
                             arr.ar_data.sort_by(|a, b| {
-                                if is_min_heap { compare_vals(&b.val, &a.val) } else { compare_vals(&a.val, &b.val) }
+                                if is_min_heap {
+                                    compare_vals(&b.val, &a.val)
+                                } else {
+                                    compare_vals(&a.val, &b.val)
+                                }
                             });
                             clone_val(&arr.ar_data[0].val)
                         }
                     }
-                } else { Val::new(PhpValue::Long(0), PhpType::Null) };
+                } else {
+                    Val::new(PhpValue::Long(0), PhpType::Null)
+                };
 
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut o) = updated.value {
                     o.properties.insert("__storage".to_string(), storage);
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "count" || mn == "isEmpty" {
-                let cnt = if let PhpValue::Array(ref arr) = storage.value { arr.ar_data.len() as i64 } else { 0 };
+                let cnt = if let PhpValue::Array(ref arr) = storage.value {
+                    arr.ar_data.len() as i64
+                } else {
+                    0
+                };
                 if mn == "count" {
-                    if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, Val::new(PhpValue::Long(cnt), PhpType::Long)); }
+                    if let Some(slot) = result_slot(op) {
+                        execute_data.set_temp(slot, Val::new(PhpValue::Long(cnt), PhpType::Long));
+                    }
                 } else {
                     let empty = cnt == 0;
                     if let Some(slot) = result_slot(op) {
-                        execute_data.set_temp(slot, Val::new(PhpValue::Long(if empty {1} else {0}), if empty {PhpType::True} else {PhpType::False}));
+                        execute_data.set_temp(
+                            slot,
+                            Val::new(
+                                PhpValue::Long(if empty { 1 } else { 0 }),
+                                if empty { PhpType::True } else { PhpType::False },
+                            ),
+                        );
                     }
                 }
                 return Ok(ExecResult::Continue);
@@ -3988,55 +4493,109 @@ pub fn execute_do_method_call(
             if mn == "rewind" {
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut o) = updated.value {
-                    o.properties.insert("__index".to_string(), Val::new(PhpValue::Long(0), PhpType::Long));
+                    o.properties.insert(
+                        "__index".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::Long),
+                    );
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
                 return Ok(ExecResult::Continue);
             }
             if mn == "valid" {
-                let index = obj.properties.get("__index").map(crate::engine::operators::zval_get_long).unwrap_or(0);
-                let cnt = if let PhpValue::Array(ref arr) = storage.value { arr.ar_data.len() as i64 } else { 0 };
+                let index = obj
+                    .properties
+                    .get("__index")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0);
+                let cnt = if let PhpValue::Array(ref arr) = storage.value {
+                    arr.ar_data.len() as i64
+                } else {
+                    0
+                };
                 let valid = index < cnt;
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(if valid {1} else {0}), if valid {PhpType::True} else {PhpType::False}));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::Long(if valid { 1 } else { 0 }),
+                            if valid { PhpType::True } else { PhpType::False },
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
             if mn == "current" {
-                let index = obj.properties.get("__index").map(crate::engine::operators::zval_get_long).unwrap_or(0);
+                let index = obj
+                    .properties
+                    .get("__index")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0);
                 let result = if let PhpValue::Array(ref arr) = storage.value {
                     if (index as usize) < arr.ar_data.len() {
                         if class_name == "SplPriorityQueue" {
-                            if let PhpValue::Array(ref pair) = arr.ar_data[index as usize].val.value {
-                                pair.ar_data.first().map(|b| clone_val(&b.val)).unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null))
-                            } else { Val::new(PhpValue::Long(0), PhpType::Null) }
+                            if let PhpValue::Array(ref pair) = arr.ar_data[index as usize].val.value
+                            {
+                                pair.ar_data
+                                    .first()
+                                    .map(|b| clone_val(&b.val))
+                                    .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null))
+                            } else {
+                                Val::new(PhpValue::Long(0), PhpType::Null)
+                            }
                         } else {
                             clone_val(&arr.ar_data[index as usize].val)
                         }
-                    } else { Val::new(PhpValue::Long(0), PhpType::Null) }
-                } else { Val::new(PhpValue::Long(0), PhpType::Null) };
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                    } else {
+                        Val::new(PhpValue::Long(0), PhpType::Null)
+                    }
+                } else {
+                    Val::new(PhpValue::Long(0), PhpType::Null)
+                };
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
             if mn == "key" {
-                let index = obj.properties.get("__index").map(crate::engine::operators::zval_get_long).unwrap_or(0);
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, Val::new(PhpValue::Long(index), PhpType::Long)); }
+                let index = obj
+                    .properties
+                    .get("__index")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0);
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, Val::new(PhpValue::Long(index), PhpType::Long));
+                }
                 return Ok(ExecResult::Continue);
             }
             if mn == "next" {
-                let index = obj.properties.get("__index").map(crate::engine::operators::zval_get_long).unwrap_or(0);
+                let index = obj
+                    .properties
+                    .get("__index")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0);
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut o) = updated.value {
-                    o.properties.insert("__index".to_string(), Val::new(PhpValue::Long(index + 1), PhpType::Long));
+                    o.properties.insert(
+                        "__index".to_string(),
+                        Val::new(PhpValue::Long(index + 1), PhpType::Long),
+                    );
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
@@ -4049,47 +4608,80 @@ pub fn execute_do_method_call(
             let (base, _names_base) = execute_data.call_arg_stack.pop().unwrap_or((0, 0));
             let args: Vec<Val> = execute_data.call_args.drain(base..).collect();
             let mn = method_name.as_str();
-            let path = obj.properties.get("__path")
+            let path = obj
+                .properties
+                .get("__path")
                 .map(crate::engine::operators::zval_get_string)
                 .unwrap_or_else(|| crate::engine::string::string_init("", false));
 
             if mn == "__construct" {
-                let p = args.first().map(crate::engine::operators::zval_get_string)
+                let p = args
+                    .first()
+                    .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| crate::engine::string::string_init("", false));
-                let mode = args.get(1).map(crate::engine::operators::zval_get_string)
+                let mode = args
+                    .get(1)
+                    .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| crate::engine::string::string_init("r", false));
                 let content = if class_name == "SplFileObject" {
                     crate::php::filesystem::php_file_get_contents(p.as_str())
                         .ok()
-                        .map(|c| Val::new(PhpValue::String(Box::new(crate::engine::string::string_init(&c, false))), PhpType::String))
+                        .map(|c| {
+                            Val::new(
+                                PhpValue::String(Box::new(crate::engine::string::string_init(
+                                    &c, false,
+                                ))),
+                                PhpType::String,
+                            )
+                        })
                         .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null))
                 } else {
                     Val::new(PhpValue::Long(0), PhpType::Null)
                 };
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut o) = updated.value {
-                    o.properties.insert("__path".to_string(),
-                        Val::new(PhpValue::String(Box::new(p)), PhpType::String));
+                    o.properties.insert(
+                        "__path".to_string(),
+                        Val::new(PhpValue::String(Box::new(p)), PhpType::String),
+                    );
                     o.properties.insert("__content".to_string(), content);
-                    o.properties.insert("__pos".to_string(),
-                        Val::new(PhpValue::Long(0), PhpType::Long));
-                    o.properties.insert("__mode".to_string(),
-                        Val::new(PhpValue::String(Box::new(mode)), PhpType::String));
+                    o.properties.insert(
+                        "__pos".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::Long),
+                    );
+                    o.properties.insert(
+                        "__mode".to_string(),
+                        Val::new(PhpValue::String(Box::new(mode)), PhpType::String),
+                    );
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null)); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::Null));
+                }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "getPath" {
                 let dir = crate::php::filesystem::php_dirname(path.as_str());
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::String(Box::new(crate::engine::string::string_init(&dir, false))), PhpType::String));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &dir, false,
+                            ))),
+                            PhpType::String,
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4097,14 +4689,25 @@ pub fn execute_do_method_call(
             if mn == "getFilename" {
                 let base = crate::php::filesystem::php_basename(path.as_str());
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::String(Box::new(crate::engine::string::string_init(&base, false))), PhpType::String));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &base, false,
+                            ))),
+                            PhpType::String,
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "getPathname" {
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::String(Box::new(path)), PhpType::String));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(PhpValue::String(Box::new(path)), PhpType::String),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4112,7 +4715,15 @@ pub fn execute_do_method_call(
             if mn == "getRealPath" {
                 let rp = crate::php::filesystem::php_realpath(path.as_str()).unwrap_or_default();
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::String(Box::new(crate::engine::string::string_init(&rp, false))), PhpType::String));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &rp, false,
+                            ))),
+                            PhpType::String,
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4120,7 +4731,8 @@ pub fn execute_do_method_call(
             if mn == "getSize" {
                 let size = crate::php::filesystem::php_filesize(path.as_str()).unwrap_or(0);
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(size as i64), PhpType::Long));
+                    execute_data
+                        .set_temp(slot, Val::new(PhpValue::Long(size as i64), PhpType::Long));
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4128,7 +4740,13 @@ pub fn execute_do_method_call(
             if mn == "isFile" {
                 let is_f = crate::php::filesystem::php_is_file(path.as_str());
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(if is_f {1} else {0}), if is_f {PhpType::True} else {PhpType::False}));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::Long(if is_f { 1 } else { 0 }),
+                            if is_f { PhpType::True } else { PhpType::False },
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4136,7 +4754,13 @@ pub fn execute_do_method_call(
             if mn == "isDir" {
                 let is_d = crate::php::filesystem::php_is_dir(path.as_str());
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(if is_d {1} else {0}), if is_d {PhpType::True} else {PhpType::False}));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::Long(if is_d { 1 } else { 0 }),
+                            if is_d { PhpType::True } else { PhpType::False },
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4144,7 +4768,13 @@ pub fn execute_do_method_call(
             if mn == "isReadable" {
                 let r = crate::php::filesystem::php_is_readable(path.as_str());
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(if r {1} else {0}), if r {PhpType::True} else {PhpType::False}));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::Long(if r { 1 } else { 0 }),
+                            if r { PhpType::True } else { PhpType::False },
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4152,17 +4782,27 @@ pub fn execute_do_method_call(
             if mn == "isWritable" {
                 let w = crate::php::filesystem::php_is_writable(path.as_str());
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(if w {1} else {0}), if w {PhpType::True} else {PhpType::False}));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::Long(if w { 1 } else { 0 }),
+                            if w { PhpType::True } else { PhpType::False },
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
 
             // SplFileObject-specific methods
             if mn == "fgets" {
-                let content = obj.properties.get("__content")
+                let content = obj
+                    .properties
+                    .get("__content")
                     .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| crate::engine::string::string_init("", false));
-                let pos = obj.properties.get("__pos")
+                let pos = obj
+                    .properties
+                    .get("__pos")
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(0);
                 let content_str = content.as_str();
@@ -4170,33 +4810,55 @@ pub fn execute_do_method_call(
                     Val::new(PhpValue::Long(0), PhpType::False)
                 } else {
                     let remaining = &content_str[pos as usize..];
-                    let line_end = remaining.find('\n').map(|i| i + 1).unwrap_or(remaining.len());
+                    let line_end = remaining
+                        .find('\n')
+                        .map(|i| i + 1)
+                        .unwrap_or(remaining.len());
                     let line = &remaining[..line_end];
                     let new_pos = pos + line_end as i64;
                     let mut updated = clone_val(&obj_val);
                     if let PhpValue::Object(ref mut o) = updated.value {
-                        o.properties.insert("__pos".to_string(), Val::new(PhpValue::Long(new_pos), PhpType::Long));
+                        o.properties.insert(
+                            "__pos".to_string(),
+                            Val::new(PhpValue::Long(new_pos), PhpType::Long),
+                        );
                     }
                     if is_temp_ref(&op.op2) {
-                        if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                    } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                        if let PhpValue::Long(slot_idx) = op.op2.value {
+                            execute_data.set_temp(slot_idx as usize, updated);
+                        }
+                    } else if is_var_ref(&op.op2)
+                        && let PhpValue::String(ref s) = op.op2.value
+                    {
                         let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                         execute_data.set_var(name, updated);
                     }
-                    Val::new(PhpValue::String(Box::new(crate::engine::string::string_init(line, false))), PhpType::String)
+                    Val::new(
+                        PhpValue::String(Box::new(crate::engine::string::string_init(line, false))),
+                        PhpType::String,
+                    )
                 };
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "fread" {
-                let content = obj.properties.get("__content")
+                let content = obj
+                    .properties
+                    .get("__content")
                     .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| crate::engine::string::string_init("", false));
-                let pos = obj.properties.get("__pos")
+                let pos = obj
+                    .properties
+                    .get("__pos")
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(0);
-                let length = args.first().map(crate::engine::operators::zval_get_long).unwrap_or(0) as usize;
+                let length = args
+                    .first()
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0) as usize;
                 let content_str = content.as_str();
                 let result = if (pos as usize) >= content_str.len() {
                     Val::new(PhpValue::Long(0), PhpType::False)
@@ -4207,41 +4869,69 @@ pub fn execute_do_method_call(
                     let new_pos = pos + read_len as i64;
                     let mut updated = clone_val(&obj_val);
                     if let PhpValue::Object(ref mut o) = updated.value {
-                        o.properties.insert("__pos".to_string(), Val::new(PhpValue::Long(new_pos), PhpType::Long));
+                        o.properties.insert(
+                            "__pos".to_string(),
+                            Val::new(PhpValue::Long(new_pos), PhpType::Long),
+                        );
                     }
                     if is_temp_ref(&op.op2) {
-                        if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                    } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                        if let PhpValue::Long(slot_idx) = op.op2.value {
+                            execute_data.set_temp(slot_idx as usize, updated);
+                        }
+                    } else if is_var_ref(&op.op2)
+                        && let PhpValue::String(ref s) = op.op2.value
+                    {
                         let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                         execute_data.set_var(name, updated);
                     }
-                    Val::new(PhpValue::String(Box::new(crate::engine::string::string_init(data, false))), PhpType::String)
+                    Val::new(
+                        PhpValue::String(Box::new(crate::engine::string::string_init(data, false))),
+                        PhpType::String,
+                    )
                 };
-                if let Some(slot) = result_slot(op) { execute_data.set_temp(slot, result); }
+                if let Some(slot) = result_slot(op) {
+                    execute_data.set_temp(slot, result);
+                }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "feof" {
-                let content = obj.properties.get("__content")
+                let content = obj
+                    .properties
+                    .get("__content")
                     .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| crate::engine::string::string_init("", false));
-                let pos = obj.properties.get("__pos")
+                let pos = obj
+                    .properties
+                    .get("__pos")
                     .map(crate::engine::operators::zval_get_long)
                     .unwrap_or(0);
                 let eof = (pos as usize) >= content.as_str().len();
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(if eof {1} else {0}), if eof {PhpType::True} else {PhpType::False}));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::Long(if eof { 1 } else { 0 }),
+                            if eof { PhpType::True } else { PhpType::False },
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "fwrite" || mn == "fputs" {
-                let data = args.first().map(crate::engine::operators::zval_get_string)
+                let data = args
+                    .first()
+                    .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| crate::engine::string::string_init("", false));
-                let written = crate::php::filesystem::php_file_put_contents(path.as_str(), data.as_str())
-                    .unwrap_or(0);
+                let written =
+                    crate::php::filesystem::php_file_put_contents(path.as_str(), data.as_str())
+                        .unwrap_or(0);
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(written as i64), PhpType::Long));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(PhpValue::Long(written as i64), PhpType::Long),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4249,11 +4939,18 @@ pub fn execute_do_method_call(
             if mn == "rewind" {
                 let mut updated = clone_val(&obj_val);
                 if let PhpValue::Object(ref mut o) = updated.value {
-                    o.properties.insert("__pos".to_string(), Val::new(PhpValue::Long(0), PhpType::Long));
+                    o.properties.insert(
+                        "__pos".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::Long),
+                    );
                 }
                 if is_temp_ref(&op.op2) {
-                    if let PhpValue::Long(slot_idx) = op.op2.value { execute_data.set_temp(slot_idx as usize, updated); }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    if let PhpValue::Long(slot_idx) = op.op2.value {
+                        execute_data.set_temp(slot_idx as usize, updated);
+                    }
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, updated);
                 }
@@ -4269,37 +4966,65 @@ pub fn execute_do_method_call(
 
             if mn == "__construct" {
                 // Parse XML string and populate object properties
-                let xml_str = args.first()
+                let xml_str = args
+                    .first()
                     .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| string_init("", false));
                 if let Ok(node) = crate::php::xml::parse_xml(xml_str.as_str()) {
                     let mut updated = crate::engine::types::PhpObject::new("SimpleXMLElement");
-                    updated.properties.insert("__name".to_string(), Val::new(
-                        PhpValue::String(Box::new(string_init(&node.name, false))), PhpType::String));
+                    updated.properties.insert(
+                        "__name".to_string(),
+                        Val::new(
+                            PhpValue::String(Box::new(string_init(&node.name, false))),
+                            PhpType::String,
+                        ),
+                    );
                     if !node.text.is_empty() {
-                        updated.properties.insert("__text".to_string(), Val::new(
-                            PhpValue::String(Box::new(string_init(&node.text, false))), PhpType::String));
+                        updated.properties.insert(
+                            "__text".to_string(),
+                            Val::new(
+                                PhpValue::String(Box::new(string_init(&node.text, false))),
+                                PhpType::String,
+                            ),
+                        );
                     }
                     for (k, v) in &node.attributes {
                         let key = format!("@{k}");
-                        updated.properties.insert(key, Val::new(
-                            PhpValue::String(Box::new(string_init(v, false))), PhpType::String));
+                        updated.properties.insert(
+                            key,
+                            Val::new(
+                                PhpValue::String(Box::new(string_init(v, false))),
+                                PhpType::String,
+                            ),
+                        );
                     }
-                    let mut child_map: std::collections::HashMap<String, Vec<&crate::php::xml::XmlNode>> = std::collections::HashMap::new();
+                    let mut child_map: std::collections::HashMap<
+                        String,
+                        Vec<&crate::php::xml::XmlNode>,
+                    > = std::collections::HashMap::new();
                     for child in &node.children {
                         child_map.entry(child.name.clone()).or_default().push(child);
                     }
                     for (name, children) in child_map {
                         if children.len() == 1 {
-                            updated.properties.insert(name, simplexml_node_to_val(children[0]));
+                            updated
+                                .properties
+                                .insert(name, simplexml_node_to_val(children[0]));
                         } else {
                             let mut arr = PhpArray::new();
                             for (i, child) in children.iter().enumerate() {
                                 let _ = crate::engine::hash::hash_add_or_update(
-                                    &mut arr, None, i as u64, simplexml_node_to_val(child), 0);
+                                    &mut arr,
+                                    None,
+                                    i as u64,
+                                    simplexml_node_to_val(child),
+                                    0,
+                                );
                             }
-                            updated.properties.insert(name, Val::new(
-                                PhpValue::Array(Box::new(arr)), PhpType::Array));
+                            updated.properties.insert(
+                                name,
+                                Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array),
+                            );
                         }
                     }
                     let result = Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object);
@@ -4307,7 +5032,9 @@ pub fn execute_do_method_call(
                         if let PhpValue::Long(slot_idx) = op.op2.value {
                             execute_data.set_temp(slot_idx as usize, result);
                         }
-                    } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                    } else if is_var_ref(&op.op2)
+                        && let PhpValue::String(ref s) = op.op2.value
+                    {
                         let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                         execute_data.set_var(name, result);
                     }
@@ -4319,41 +5046,60 @@ pub fn execute_do_method_call(
                 // Serialize the object back to XML
                 let xml = simplexml_object_to_string(obj);
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(
-                        PhpValue::String(Box::new(crate::engine::string::string_init(&xml, false))),
-                        PhpType::String));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::String(Box::new(crate::engine::string::string_init(
+                                &xml, false,
+                            ))),
+                            PhpType::String,
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "getName" {
                 // Return the element name (stored in __name property or class hint)
-                let name = obj.properties.get("__name")
+                let name = obj
+                    .properties
+                    .get("__name")
                     .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| crate::engine::string::string_init("", false));
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::String(Box::new(name)), PhpType::String));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(PhpValue::String(Box::new(name)), PhpType::String),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "__toString" {
-                let text = obj.properties.get("__text")
+                let text = obj
+                    .properties
+                    .get("__text")
                     .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| crate::engine::string::string_init("", false));
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::String(Box::new(text)), PhpType::String));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(PhpValue::String(Box::new(text)), PhpType::String),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "count" {
                 // Count child elements
-                let count = obj.properties.iter()
+                let count = obj
+                    .properties
+                    .iter()
                     .filter(|(k, _)| !k.starts_with('@') && !k.starts_with("__"))
                     .count();
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(PhpValue::Long(count as i64), PhpType::Long));
+                    execute_data
+                        .set_temp(slot, Val::new(PhpValue::Long(count as i64), PhpType::Long));
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4366,7 +5112,9 @@ pub fn execute_do_method_call(
             let mn = method_name.as_str();
 
             if mn == "__construct" {
-                let dsn = args.first().map(crate::engine::operators::zval_get_string)
+                let dsn = args
+                    .first()
+                    .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| string_init("", false));
                 let dsn_str = dsn.as_str().to_string();
                 let parts: Vec<&str> = dsn_str.splitn(2, ':').collect();
@@ -4374,33 +5122,63 @@ pub fn execute_do_method_call(
                 let path = parts.get(1).unwrap_or(&":memory:").to_string();
 
                 let mut updated = crate::engine::types::PhpObject::new("PDO");
-                updated.properties.insert("__dsn".to_string(), Val::new(
-                    PhpValue::String(Box::new(string_init(&dsn_str, false))), PhpType::String));
-                updated.properties.insert("__driver".to_string(), Val::new(
-                    PhpValue::String(Box::new(string_init(&driver, false))), PhpType::String));
+                updated.properties.insert(
+                    "__dsn".to_string(),
+                    Val::new(
+                        PhpValue::String(Box::new(string_init(&dsn_str, false))),
+                        PhpType::String,
+                    ),
+                );
+                updated.properties.insert(
+                    "__driver".to_string(),
+                    Val::new(
+                        PhpValue::String(Box::new(string_init(&driver, false))),
+                        PhpType::String,
+                    ),
+                );
 
                 if driver == "sqlite" {
                     match crate::php::sqlite::SqlitePdo::new(&path) {
                         Ok(pdo) => {
                             let conn_id = crate::php::sqlite::register_connection(pdo);
-                            updated.properties.insert("__conn_id".to_string(),
-                                Val::new(PhpValue::Long(conn_id as i64), PhpType::Long));
-                            updated.properties.insert("__connected".to_string(),
-                                Val::new(PhpValue::Long(1), PhpType::True));
+                            updated.properties.insert(
+                                "__conn_id".to_string(),
+                                Val::new(PhpValue::Long(conn_id as i64), PhpType::Long),
+                            );
+                            updated.properties.insert(
+                                "__connected".to_string(),
+                                Val::new(PhpValue::Long(1), PhpType::True),
+                            );
                         }
                         Err(e) => {
-                            updated.properties.insert("__error".to_string(), Val::new(
-                                PhpValue::String(Box::new(string_init(&e, false))), PhpType::String));
-                            updated.properties.insert("__connected".to_string(),
-                                Val::new(PhpValue::Long(0), PhpType::False));
+                            updated.properties.insert(
+                                "__error".to_string(),
+                                Val::new(
+                                    PhpValue::String(Box::new(string_init(&e, false))),
+                                    PhpType::String,
+                                ),
+                            );
+                            updated.properties.insert(
+                                "__connected".to_string(),
+                                Val::new(PhpValue::Long(0), PhpType::False),
+                            );
                         }
                     }
                 } else {
-                    updated.properties.insert("__error".to_string(), Val::new(
-                        PhpValue::String(Box::new(string_init(
-                            &format!("Unsupported PDO driver: {driver}"), false))), PhpType::String));
-                    updated.properties.insert("__connected".to_string(),
-                        Val::new(PhpValue::Long(0), PhpType::False));
+                    updated.properties.insert(
+                        "__error".to_string(),
+                        Val::new(
+                            PhpValue::String(Box::new(string_init(
+                                &format!("Unsupported PDO driver: {driver}"),
+                                false,
+                            ))),
+                            PhpType::String,
+                        ),
+                    );
+                    updated.properties.insert(
+                        "__connected".to_string(),
+                        Val::new(PhpValue::Long(0), PhpType::False),
+                    );
                 }
 
                 let result = Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object);
@@ -4408,7 +5186,9 @@ pub fn execute_do_method_call(
                     if let PhpValue::Long(slot_idx) = op.op2.value {
                         execute_data.set_temp(slot_idx as usize, result);
                     }
-                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                } else if is_var_ref(&op.op2)
+                    && let PhpValue::String(ref s) = op.op2.value
+                {
                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                     execute_data.set_var(name, result);
                 }
@@ -4416,10 +5196,15 @@ pub fn execute_do_method_call(
             }
 
             if mn == "query" {
-                let sql = args.first().map(crate::engine::operators::zval_get_string)
+                let sql = args
+                    .first()
+                    .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| string_init("", false));
-                let conn_id = obj.properties.get("__conn_id")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0) as usize;
+                let conn_id = obj
+                    .properties
+                    .get("__conn_id")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0) as usize;
 
                 if let Some(mut pdo) = crate::php::sqlite::take_connection(conn_id) {
                     match pdo.query(sql.as_str()) {
@@ -4432,30 +5217,50 @@ pub fn execute_do_method_call(
                                 for (j, (k, v)) in row.iter().enumerate() {
                                     let key = string_init(k, false);
                                     let _ = crate::engine::hash::hash_add_or_update(
-                                        &mut row_arr, Some(&key), j as u64,
-                                        Val::new(PhpValue::String(Box::new(string_init(v, false))), PhpType::String), 0);
+                                        &mut row_arr,
+                                        Some(&key),
+                                        j as u64,
+                                        Val::new(
+                                            PhpValue::String(Box::new(string_init(v, false))),
+                                            PhpType::String,
+                                        ),
+                                        0,
+                                    );
                                 }
                                 let _ = crate::engine::hash::hash_add_or_update(
-                                    &mut arr, None, i as u64,
-                                    Val::new(PhpValue::Array(Box::new(row_arr)), PhpType::Array), 0);
+                                    &mut arr,
+                                    None,
+                                    i as u64,
+                                    Val::new(PhpValue::Array(Box::new(row_arr)), PhpType::Array),
+                                    0,
+                                );
                             }
-                            stmt_obj.properties.insert("__rows".to_string(),
-                                Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array));
-                            stmt_obj.properties.insert("__row_count".to_string(),
-                                Val::new(PhpValue::Long(row_count), PhpType::Long));
-                            stmt_obj.properties.insert("__pos".to_string(),
-                                Val::new(PhpValue::Long(0), PhpType::Long));
+                            stmt_obj.properties.insert(
+                                "__rows".to_string(),
+                                Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array),
+                            );
+                            stmt_obj.properties.insert(
+                                "__row_count".to_string(),
+                                Val::new(PhpValue::Long(row_count), PhpType::Long),
+                            );
+                            stmt_obj.properties.insert(
+                                "__pos".to_string(),
+                                Val::new(PhpValue::Long(0), PhpType::Long),
+                            );
                             crate::php::sqlite::put_connection(conn_id, pdo);
                             if let Some(slot) = result_slot(op) {
-                                execute_data.set_temp(slot, Val::new(
-                                    PhpValue::Object(Box::new(stmt_obj)), PhpType::Object));
+                                execute_data.set_temp(
+                                    slot,
+                                    Val::new(PhpValue::Object(Box::new(stmt_obj)), PhpType::Object),
+                                );
                             }
                             return Ok(ExecResult::Continue);
                         }
                         Err(_e) => {
                             crate::php::sqlite::put_connection(conn_id, pdo);
                             if let Some(slot) = result_slot(op) {
-                                execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::False));
+                                execute_data
+                                    .set_temp(slot, Val::new(PhpValue::Long(0), PhpType::False));
                             }
                             return Ok(ExecResult::Continue);
                         }
@@ -4468,10 +5273,15 @@ pub fn execute_do_method_call(
             }
 
             if mn == "exec" {
-                let sql = args.first().map(crate::engine::operators::zval_get_string)
+                let sql = args
+                    .first()
+                    .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| string_init("", false));
-                let conn_id = obj.properties.get("__conn_id")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0) as usize;
+                let conn_id = obj
+                    .properties
+                    .get("__conn_id")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0) as usize;
 
                 if let Some(mut pdo) = crate::php::sqlite::take_connection(conn_id) {
                     let result = pdo.exec(sql.as_str());
@@ -4482,25 +5292,33 @@ pub fn execute_do_method_call(
                             // Update last_insert_id on the PDO object
                             let mut updated = clone_val(&obj_val);
                             if let PhpValue::Object(ref mut o) = updated.value {
-                                o.properties.insert("__last_insert_id".to_string(),
-                                    Val::new(PhpValue::Long(last_id), PhpType::Long));
+                                o.properties.insert(
+                                    "__last_insert_id".to_string(),
+                                    Val::new(PhpValue::Long(last_id), PhpType::Long),
+                                );
                             }
                             if is_temp_ref(&op.op2) {
                                 if let PhpValue::Long(slot_idx) = op.op2.value {
                                     execute_data.set_temp(slot_idx as usize, updated);
                                 }
-                            } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                            } else if is_var_ref(&op.op2)
+                                && let PhpValue::String(ref s) = op.op2.value
+                            {
                                 let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                                 execute_data.set_var(name, updated);
                             }
                             if let Some(slot) = result_slot(op) {
-                                execute_data.set_temp(slot, Val::new(PhpValue::Long(affected), PhpType::Long));
+                                execute_data.set_temp(
+                                    slot,
+                                    Val::new(PhpValue::Long(affected), PhpType::Long),
+                                );
                             }
                             return Ok(ExecResult::Continue);
                         }
                         Err(_) => {
                             if let Some(slot) = result_slot(op) {
-                                execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::False));
+                                execute_data
+                                    .set_temp(slot, Val::new(PhpValue::Long(0), PhpType::False));
                             }
                             return Ok(ExecResult::Continue);
                         }
@@ -4513,8 +5331,11 @@ pub fn execute_do_method_call(
             }
 
             if mn == "lastInsertId" {
-                let last_id = obj.properties.get("__last_insert_id")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0);
+                let last_id = obj
+                    .properties
+                    .get("__last_insert_id")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0);
                 if let Some(slot) = result_slot(op) {
                     execute_data.set_temp(slot, Val::new(PhpValue::Long(last_id), PhpType::Long));
                 }
@@ -4522,39 +5343,67 @@ pub fn execute_do_method_call(
             }
 
             if mn == "prepare" {
-                let sql = args.first().map(crate::engine::operators::zval_get_string)
+                let sql = args
+                    .first()
+                    .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| string_init("", false));
                 let mut stmt_obj = crate::engine::types::PhpObject::new("PDOStatement");
-                stmt_obj.properties.insert("__sql".to_string(), Val::new(
-                    PhpValue::String(Box::new(sql)), PhpType::String));
-                stmt_obj.properties.insert("__rows".to_string(), Val::new(
-                    PhpValue::Array(Box::default()), PhpType::Array));
-                stmt_obj.properties.insert("__pos".to_string(), Val::new(PhpValue::Long(0), PhpType::Long));
-                stmt_obj.properties.insert("__params".to_string(), Val::new(
-                    PhpValue::Array(Box::default()), PhpType::Array));
-                stmt_obj.properties.insert("__row_count".to_string(), Val::new(PhpValue::Long(0), PhpType::Long));
-                let conn_id = obj.properties.get("__conn_id")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0) as usize;
-                stmt_obj.properties.insert("__conn_id".to_string(),
-                    Val::new(PhpValue::Long(conn_id as i64), PhpType::Long));
+                stmt_obj.properties.insert(
+                    "__sql".to_string(),
+                    Val::new(PhpValue::String(Box::new(sql)), PhpType::String),
+                );
+                stmt_obj.properties.insert(
+                    "__rows".to_string(),
+                    Val::new(PhpValue::Array(Box::default()), PhpType::Array),
+                );
+                stmt_obj.properties.insert(
+                    "__pos".to_string(),
+                    Val::new(PhpValue::Long(0), PhpType::Long),
+                );
+                stmt_obj.properties.insert(
+                    "__params".to_string(),
+                    Val::new(PhpValue::Array(Box::default()), PhpType::Array),
+                );
+                stmt_obj.properties.insert(
+                    "__row_count".to_string(),
+                    Val::new(PhpValue::Long(0), PhpType::Long),
+                );
+                let conn_id = obj
+                    .properties
+                    .get("__conn_id")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0) as usize;
+                stmt_obj.properties.insert(
+                    "__conn_id".to_string(),
+                    Val::new(PhpValue::Long(conn_id as i64), PhpType::Long),
+                );
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(
-                        PhpValue::Object(Box::new(stmt_obj)), PhpType::Object));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(PhpValue::Object(Box::new(stmt_obj)), PhpType::Object),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "beginTransaction" {
-                let conn_id = obj.properties.get("__conn_id")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0) as usize;
+                let conn_id = obj
+                    .properties
+                    .get("__conn_id")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0) as usize;
                 if let Some(mut pdo) = crate::php::sqlite::take_connection(conn_id) {
                     let result = pdo.begin_transaction();
                     crate::php::sqlite::put_connection(conn_id, pdo);
                     let ok = result.unwrap_or(false);
                     if let Some(slot) = result_slot(op) {
-                        execute_data.set_temp(slot, Val::new(
-                            PhpValue::Long(if ok {1} else {0}),
-                            if ok {PhpType::True} else {PhpType::False}));
+                        execute_data.set_temp(
+                            slot,
+                            Val::new(
+                                PhpValue::Long(if ok { 1 } else { 0 }),
+                                if ok { PhpType::True } else { PhpType::False },
+                            ),
+                        );
                     }
                     return Ok(ExecResult::Continue);
                 }
@@ -4565,16 +5414,23 @@ pub fn execute_do_method_call(
             }
 
             if mn == "commit" {
-                let conn_id = obj.properties.get("__conn_id")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0) as usize;
+                let conn_id = obj
+                    .properties
+                    .get("__conn_id")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0) as usize;
                 if let Some(mut pdo) = crate::php::sqlite::take_connection(conn_id) {
                     let result = pdo.commit();
                     crate::php::sqlite::put_connection(conn_id, pdo);
                     let ok = result.unwrap_or(false);
                     if let Some(slot) = result_slot(op) {
-                        execute_data.set_temp(slot, Val::new(
-                            PhpValue::Long(if ok {1} else {0}),
-                            if ok {PhpType::True} else {PhpType::False}));
+                        execute_data.set_temp(
+                            slot,
+                            Val::new(
+                                PhpValue::Long(if ok { 1 } else { 0 }),
+                                if ok { PhpType::True } else { PhpType::False },
+                            ),
+                        );
                     }
                     return Ok(ExecResult::Continue);
                 }
@@ -4585,16 +5441,23 @@ pub fn execute_do_method_call(
             }
 
             if mn == "rollBack" || mn == "rollback" {
-                let conn_id = obj.properties.get("__conn_id")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0) as usize;
+                let conn_id = obj
+                    .properties
+                    .get("__conn_id")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0) as usize;
                 if let Some(mut pdo) = crate::php::sqlite::take_connection(conn_id) {
                     let result = pdo.rollback();
                     crate::php::sqlite::put_connection(conn_id, pdo);
                     let ok = result.unwrap_or(false);
                     if let Some(slot) = result_slot(op) {
-                        execute_data.set_temp(slot, Val::new(
-                            PhpValue::Long(if ok {1} else {0}),
-                            if ok {PhpType::True} else {PhpType::False}));
+                        execute_data.set_temp(
+                            slot,
+                            Val::new(
+                                PhpValue::Long(if ok { 1 } else { 0 }),
+                                if ok { PhpType::True } else { PhpType::False },
+                            ),
+                        );
                     }
                     return Ok(ExecResult::Continue);
                 }
@@ -4606,8 +5469,13 @@ pub fn execute_do_method_call(
 
             if mn == "errorCode" {
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(
-                        PhpValue::String(Box::new(string_init("00000", false))), PhpType::String));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(
+                            PhpValue::String(Box::new(string_init("00000", false))),
+                            PhpType::String,
+                        ),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4615,15 +5483,34 @@ pub fn execute_do_method_call(
             if mn == "errorInfo" {
                 let mut arr = PhpArray::new();
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut arr, None, 0,
-                    Val::new(PhpValue::String(Box::new(string_init("00000", false))), PhpType::String), 0);
+                    &mut arr,
+                    None,
+                    0,
+                    Val::new(
+                        PhpValue::String(Box::new(string_init("00000", false))),
+                        PhpType::String,
+                    ),
+                    0,
+                );
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut arr, None, 1, Val::new(PhpValue::Long(0), PhpType::Null), 0);
+                    &mut arr,
+                    None,
+                    1,
+                    Val::new(PhpValue::Long(0), PhpType::Null),
+                    0,
+                );
                 let _ = crate::engine::hash::hash_add_or_update(
-                    &mut arr, None, 2, Val::new(PhpValue::Long(0), PhpType::Null), 0);
+                    &mut arr,
+                    None,
+                    2,
+                    Val::new(PhpValue::Long(0), PhpType::Null),
+                    0,
+                );
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(
-                        PhpValue::Array(Box::new(arr)), PhpType::Array));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
@@ -4636,20 +5523,31 @@ pub fn execute_do_method_call(
             let mn = method_name.as_str();
 
             if mn == "execute" {
-                let sql = obj.properties.get("__sql")
+                let sql = obj
+                    .properties
+                    .get("__sql")
                     .map(crate::engine::operators::zval_get_string)
                     .unwrap_or_else(|| string_init("", false));
-                let conn_id = obj.properties.get("__conn_id")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0) as usize;
+                let conn_id = obj
+                    .properties
+                    .get("__conn_id")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0) as usize;
 
                 // Collect params from args (array of values)
-                let params: Vec<String> = if let Some(PhpValue::Array(arr)) = args.first().map(|v| &v.value) {
-                    arr.ar_data.iter().map(|b| {
-                        crate::engine::operators::zval_get_string(&b.val).as_str().to_string()
-                    }).collect()
-                } else {
-                    Vec::new()
-                };
+                let params: Vec<String> =
+                    if let Some(PhpValue::Array(arr)) = args.first().map(|v| &v.value) {
+                        arr.ar_data
+                            .iter()
+                            .map(|b| {
+                                crate::engine::operators::zval_get_string(&b.val)
+                                    .as_str()
+                                    .to_string()
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
 
                 if let Some(mut pdo) = crate::php::sqlite::take_connection(conn_id) {
                     let sql_upper = sql.as_str().trim().to_uppercase();
@@ -4665,38 +5563,66 @@ pub fn execute_do_method_call(
                                         for (j, (k, v)) in row.iter().enumerate() {
                                             let key = string_init(k, false);
                                             let _ = crate::engine::hash::hash_add_or_update(
-                                                &mut row_arr, Some(&key), j as u64,
-                                                Val::new(PhpValue::String(Box::new(string_init(v, false))), PhpType::String), 0);
+                                                &mut row_arr,
+                                                Some(&key),
+                                                j as u64,
+                                                Val::new(
+                                                    PhpValue::String(Box::new(string_init(
+                                                        v, false,
+                                                    ))),
+                                                    PhpType::String,
+                                                ),
+                                                0,
+                                            );
                                         }
                                         let _ = crate::engine::hash::hash_add_or_update(
-                                            &mut arr, None, i as u64,
-                                            Val::new(PhpValue::Array(Box::new(row_arr)), PhpType::Array), 0);
+                                            &mut arr,
+                                            None,
+                                            i as u64,
+                                            Val::new(
+                                                PhpValue::Array(Box::new(row_arr)),
+                                                PhpType::Array,
+                                            ),
+                                            0,
+                                        );
                                     }
-                                    o.properties.insert("__rows".to_string(),
-                                        Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array));
-                                    o.properties.insert("__row_count".to_string(),
-                                        Val::new(PhpValue::Long(row_count), PhpType::Long));
-                                    o.properties.insert("__pos".to_string(),
-                                        Val::new(PhpValue::Long(0), PhpType::Long));
+                                    o.properties.insert(
+                                        "__rows".to_string(),
+                                        Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array),
+                                    );
+                                    o.properties.insert(
+                                        "__row_count".to_string(),
+                                        Val::new(PhpValue::Long(row_count), PhpType::Long),
+                                    );
+                                    o.properties.insert(
+                                        "__pos".to_string(),
+                                        Val::new(PhpValue::Long(0), PhpType::Long),
+                                    );
                                 }
                                 crate::php::sqlite::put_connection(conn_id, pdo);
                                 if is_temp_ref(&op.op2) {
                                     if let PhpValue::Long(slot_idx) = op.op2.value {
                                         execute_data.set_temp(slot_idx as usize, updated);
                                     }
-                                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                                } else if is_var_ref(&op.op2)
+                                    && let PhpValue::String(ref s) = op.op2.value
+                                {
                                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                                     execute_data.set_var(name, updated);
                                 }
                                 if let Some(slot) = result_slot(op) {
-                                    execute_data.set_temp(slot, Val::new(PhpValue::Long(1), PhpType::True));
+                                    execute_data
+                                        .set_temp(slot, Val::new(PhpValue::Long(1), PhpType::True));
                                 }
                                 return Ok(ExecResult::Continue);
                             }
                             Err(_) => {
                                 crate::php::sqlite::put_connection(conn_id, pdo);
                                 if let Some(slot) = result_slot(op) {
-                                    execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::False));
+                                    execute_data.set_temp(
+                                        slot,
+                                        Val::new(PhpValue::Long(0), PhpType::False),
+                                    );
                                 }
                                 return Ok(ExecResult::Continue);
                             }
@@ -4706,27 +5632,35 @@ pub fn execute_do_method_call(
                             Ok(affected) => {
                                 let mut updated = clone_val(&obj_val);
                                 if let PhpValue::Object(ref mut o) = updated.value {
-                                    o.properties.insert("__row_count".to_string(),
-                                        Val::new(PhpValue::Long(affected), PhpType::Long));
+                                    o.properties.insert(
+                                        "__row_count".to_string(),
+                                        Val::new(PhpValue::Long(affected), PhpType::Long),
+                                    );
                                 }
                                 crate::php::sqlite::put_connection(conn_id, pdo);
                                 if is_temp_ref(&op.op2) {
                                     if let PhpValue::Long(slot_idx) = op.op2.value {
                                         execute_data.set_temp(slot_idx as usize, updated);
                                     }
-                                } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
+                                } else if is_var_ref(&op.op2)
+                                    && let PhpValue::String(ref s) = op.op2.value
+                                {
                                     let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
                                     execute_data.set_var(name, updated);
                                 }
                                 if let Some(slot) = result_slot(op) {
-                                    execute_data.set_temp(slot, Val::new(PhpValue::Long(1), PhpType::True));
+                                    execute_data
+                                        .set_temp(slot, Val::new(PhpValue::Long(1), PhpType::True));
                                 }
                                 return Ok(ExecResult::Continue);
                             }
                             Err(_) => {
                                 crate::php::sqlite::put_connection(conn_id, pdo);
                                 if let Some(slot) = result_slot(op) {
-                                    execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::False));
+                                    execute_data.set_temp(
+                                        slot,
+                                        Val::new(PhpValue::Long(0), PhpType::False),
+                                    );
                                 }
                                 return Ok(ExecResult::Continue);
                             }
@@ -4740,29 +5674,37 @@ pub fn execute_do_method_call(
             }
 
             if mn == "fetch" || mn == "fetchAssoc" {
-                let pos = obj.properties.get("__pos")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0) as usize;
+                let pos = obj
+                    .properties
+                    .get("__pos")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0) as usize;
                 if let Some(PhpValue::Array(arr)) = obj.properties.get("__rows").map(|v| &v.value)
-                    && pos < arr.ar_data.len() {
-                        let row = clone_val(&arr.ar_data[pos].val);
-                        let mut updated = clone_val(&obj_val);
-                        if let PhpValue::Object(ref mut o) = updated.value {
-                            o.properties.insert("__pos".to_string(),
-                                Val::new(PhpValue::Long(pos as i64 + 1), PhpType::Long));
-                        }
-                        if is_temp_ref(&op.op2) {
-                            if let PhpValue::Long(slot_idx) = op.op2.value {
-                                execute_data.set_temp(slot_idx as usize, updated);
-                            }
-                        } else if is_var_ref(&op.op2) && let PhpValue::String(ref s) = op.op2.value {
-                            let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
-                            execute_data.set_var(name, updated);
-                        }
-                        if let Some(slot) = result_slot(op) {
-                            execute_data.set_temp(slot, row);
-                        }
-                        return Ok(ExecResult::Continue);
+                    && pos < arr.ar_data.len()
+                {
+                    let row = clone_val(&arr.ar_data[pos].val);
+                    let mut updated = clone_val(&obj_val);
+                    if let PhpValue::Object(ref mut o) = updated.value {
+                        o.properties.insert(
+                            "__pos".to_string(),
+                            Val::new(PhpValue::Long(pos as i64 + 1), PhpType::Long),
+                        );
                     }
+                    if is_temp_ref(&op.op2) {
+                        if let PhpValue::Long(slot_idx) = op.op2.value {
+                            execute_data.set_temp(slot_idx as usize, updated);
+                        }
+                    } else if is_var_ref(&op.op2)
+                        && let PhpValue::String(ref s) = op.op2.value
+                    {
+                        let name = s.as_str().strip_prefix('$').unwrap_or(s.as_str());
+                        execute_data.set_var(name, updated);
+                    }
+                    if let Some(slot) = result_slot(op) {
+                        execute_data.set_temp(slot, row);
+                    }
+                    return Ok(ExecResult::Continue);
+                }
                 if let Some(slot) = result_slot(op) {
                     execute_data.set_temp(slot, Val::new(PhpValue::Long(0), PhpType::False));
                 }
@@ -4774,24 +5716,36 @@ pub fn execute_do_method_call(
                     let mut result_arr = PhpArray::new();
                     for (i, bucket) in arr.ar_data.iter().enumerate() {
                         let _ = crate::engine::hash::hash_add_or_update(
-                            &mut result_arr, None, i as u64, clone_val(&bucket.val), 0);
+                            &mut result_arr,
+                            None,
+                            i as u64,
+                            clone_val(&bucket.val),
+                            0,
+                        );
                     }
                     if let Some(slot) = result_slot(op) {
-                        execute_data.set_temp(slot, Val::new(
-                            PhpValue::Array(Box::new(result_arr)), PhpType::Array));
+                        execute_data.set_temp(
+                            slot,
+                            Val::new(PhpValue::Array(Box::new(result_arr)), PhpType::Array),
+                        );
                     }
                     return Ok(ExecResult::Continue);
                 }
                 if let Some(slot) = result_slot(op) {
-                    execute_data.set_temp(slot, Val::new(
-                        PhpValue::Array(Box::default()), PhpType::Array));
+                    execute_data.set_temp(
+                        slot,
+                        Val::new(PhpValue::Array(Box::default()), PhpType::Array),
+                    );
                 }
                 return Ok(ExecResult::Continue);
             }
 
             if mn == "rowCount" {
-                let count = obj.properties.get("__row_count")
-                    .map(crate::engine::operators::zval_get_long).unwrap_or(0);
+                let count = obj
+                    .properties
+                    .get("__row_count")
+                    .map(crate::engine::operators::zval_get_long)
+                    .unwrap_or(0);
                 if let Some(slot) = result_slot(op) {
                     execute_data.set_temp(slot, Val::new(PhpValue::Long(count), PhpType::Long));
                 }
@@ -4800,11 +5754,17 @@ pub fn execute_do_method_call(
 
             if mn == "columnCount" {
                 if let Some(PhpValue::Array(arr)) = obj.properties.get("__rows").map(|v| &v.value) {
-                    let count = arr.ar_data.first().map(|b| {
-                        if let PhpValue::Array(row) = &b.val.value {
-                            row.ar_data.len() as i64
-                        } else { 0 }
-                    }).unwrap_or(0);
+                    let count = arr
+                        .ar_data
+                        .first()
+                        .map(|b| {
+                            if let PhpValue::Array(row) = &b.val.value {
+                                row.ar_data.len() as i64
+                            } else {
+                                0
+                            }
+                        })
+                        .unwrap_or(0);
                     if let Some(slot) = result_slot(op) {
                         execute_data.set_temp(slot, Val::new(PhpValue::Long(count), PhpType::Long));
                     }
@@ -4935,33 +5895,33 @@ pub fn execute_do_method_call(
             None
         } else {
             execute_data
-            .class_table
-            .get(&class_name)
-            .and_then(|ce| ce.methods.get("__call"))
-            .map(|m| {
-                let params = m.params.clone();
-                let ops: Vec<Op> = m
-                    .op_array
-                    .ops
-                    .iter()
-                    .map(|op| {
-                        Op::new(
-                            op.opcode,
-                            clone_val(&op.op1),
-                            clone_val(&op.op2),
-                            clone_val(&op.result),
-                            op.extended_value,
-                        )
-                    })
-                    .collect();
-                let file_label = m
-                    .op_array
-                    .filename
-                    .clone()
-                    .filter(|f| !f.is_empty())
-                    .unwrap_or_else(|| format!("{}::__call", class_name));
-                (params, ops, file_label)
-            })
+                .class_table
+                .get(&class_name)
+                .and_then(|ce| ce.methods.get("__call"))
+                .map(|m| {
+                    let params = m.params.clone();
+                    let ops: Vec<Op> = m
+                        .op_array
+                        .ops
+                        .iter()
+                        .map(|op| {
+                            Op::new(
+                                op.opcode,
+                                clone_val(&op.op1),
+                                clone_val(&op.op2),
+                                clone_val(&op.result),
+                                op.extended_value,
+                            )
+                        })
+                        .collect();
+                    let file_label = m
+                        .op_array
+                        .filename
+                        .clone()
+                        .filter(|f| !f.is_empty())
+                        .unwrap_or_else(|| format!("{}::__call", class_name));
+                    (params, ops, file_label)
+                })
         };
 
         if let Some((params, ops, oparray_filename)) = magic_info {
@@ -5212,7 +6172,9 @@ pub fn execute_do_static_call(
     if resolved_class == "Fiber" && method_name.as_str() == "suspend" {
         let (base, _names_base) = execute_data.call_arg_stack.pop().unwrap_or((0, 0));
         let args: Vec<Val> = execute_data.call_args.drain(base..).collect();
-        let suspend_val = args.first().map(clone_val)
+        let suspend_val = args
+            .first()
+            .map(clone_val)
             .unwrap_or_else(|| Val::new(PhpValue::Long(0), PhpType::Null));
         execute_data.fiber_suspend_requested = Some(suspend_val);
         // Return null as placeholder — resume() overwrites the result slot
@@ -5914,7 +6876,9 @@ pub fn execute_assign_obj(op: &Op, execute_data: &mut ExecuteData) -> Result<Exe
         let mut updated = crate::engine::types::PhpObject::new(&obj_inner.class_name);
         updated.properties = obj_inner.properties.clone();
         if let PhpValue::String(prop_name) = &op.op2.value {
-            updated.properties.insert(prop_name.as_str().to_string(), clone_val(&val));
+            updated
+                .properties
+                .insert(prop_name.as_str().to_string(), clone_val(&val));
         }
         let new_obj = Val::new(PhpValue::Object(Box::new(updated)), PhpType::Object);
         // Write back to the variable/temp holding the object
@@ -5953,7 +6917,9 @@ pub fn execute_type_check(op: &Op, execute_data: &mut ExecuteData) -> Result<Exe
         "null" => val.get_type() == PhpType::Null,
         "numeric" => {
             let s = crate::engine::operators::zval_get_string(&val);
-            s.as_str().parse::<f64>().is_ok() || val.get_type() == PhpType::Long || val.get_type() == PhpType::Double
+            s.as_str().parse::<f64>().is_ok()
+                || val.get_type() == PhpType::Long
+                || val.get_type() == PhpType::Double
         }
         _ => false,
     };
@@ -6025,7 +6991,10 @@ pub fn execute_keys(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecResul
         for (idx, bucket) in (0_u64..).zip(&arr.ar_data) {
             let key_val = if let Some(ref k) = bucket.key {
                 Val::new(
-                    PhpValue::String(Box::new(crate::engine::string::string_init(k.as_str(), false))),
+                    PhpValue::String(Box::new(crate::engine::string::string_init(
+                        k.as_str(),
+                        false,
+                    ))),
                     PhpType::String,
                 )
             } else {
@@ -6035,7 +7004,10 @@ pub fn execute_keys(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecResul
         }
     }
     if let Some(slot) = result_slot(op) {
-        execute_data.set_temp(slot, Val::new(PhpValue::Array(Box::new(result)), PhpType::Array));
+        execute_data.set_temp(
+            slot,
+            Val::new(PhpValue::Array(Box::new(result)), PhpType::Array),
+        );
     }
     Ok(ExecResult::Continue)
 }
@@ -6057,7 +7029,10 @@ pub fn execute_values(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRes
         }
     }
     if let Some(slot) = result_slot(op) {
-        execute_data.set_temp(slot, Val::new(PhpValue::Array(Box::new(result)), PhpType::Array));
+        execute_data.set_temp(
+            slot,
+            Val::new(PhpValue::Array(Box::new(result)), PhpType::Array),
+        );
     }
     Ok(ExecResult::Continue)
 }
@@ -6069,9 +7044,15 @@ pub fn execute_array_diff(op: &Op, execute_data: &mut ExecuteData) -> Result<Exe
     let arr2 = resolve_operand(&op.op2, execute_data);
     let mut result = crate::engine::types::PhpArray::new();
     if let (PhpValue::Array(a1), PhpValue::Array(a2)) = (&arr1.value, &arr2.value) {
-        let values2: Vec<String> = a2.ar_data.iter().map(|b| {
-            crate::engine::operators::zval_get_string(&b.val).as_str().to_string()
-        }).collect();
+        let values2: Vec<String> = a2
+            .ar_data
+            .iter()
+            .map(|b| {
+                crate::engine::operators::zval_get_string(&b.val)
+                    .as_str()
+                    .to_string()
+            })
+            .collect();
         for (idx, bucket) in (0_u64..).zip(&a1.ar_data) {
             let v = crate::engine::operators::zval_get_string(&bucket.val);
             if !values2.contains(&v.as_str().to_string()) {
@@ -6086,7 +7067,10 @@ pub fn execute_array_diff(op: &Op, execute_data: &mut ExecuteData) -> Result<Exe
         }
     }
     if let Some(slot) = result_slot(op) {
-        execute_data.set_temp(slot, Val::new(PhpValue::Array(Box::new(result)), PhpType::Array));
+        execute_data.set_temp(
+            slot,
+            Val::new(PhpValue::Array(Box::new(result)), PhpType::Array),
+        );
     }
     Ok(ExecResult::Continue)
 }

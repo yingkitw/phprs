@@ -34,7 +34,9 @@
 use crate::engine::compile::function_table::FunctionTable;
 use crate::engine::types::{PhpType, PhpValue, Val};
 use crate::engine::vm::dispatch_handlers::dispatch_opcode;
-use crate::engine::vm::execute_data::{clone_val, is_temp_ref, is_var_ref, result_slot, ExecuteData};
+use crate::engine::vm::execute_data::{
+    ExecuteData, clone_val, is_temp_ref, is_var_ref, result_slot,
+};
 use crate::engine::vm::opcodes::{Op, OpArray, Opcode};
 use std::collections::HashMap;
 
@@ -170,8 +172,7 @@ fn fold_constants(ops: &mut [Op]) {
         let unary = matches!(ops[i].opcode, Opcode::BwNot | Opcode::BoolNot);
         substitute_known_literals(&mut ops[i], &known, unary);
 
-        let operands_literal =
-            is_literal(&ops[i].op1) && (unary || is_literal(&ops[i].op2));
+        let operands_literal = is_literal(&ops[i].op1) && (unary || is_literal(&ops[i].op2));
         if !operands_literal {
             continue;
         }
@@ -186,8 +187,7 @@ fn fold_constants(ops: &mut [Op]) {
         if slot >= scratch.temp_vars.len() {
             continue;
         }
-        let folded =
-            std::mem::replace(&mut scratch.temp_vars[slot], null_val());
+        let folded = std::mem::replace(&mut scratch.temp_vars[slot], null_val());
         ops[i].opcode = Opcode::QmAssign;
         ops[i].op1 = clone_val(&folded);
         known.insert(slot, folded);
@@ -255,10 +255,7 @@ fn eliminate_dead_code(ops: Vec<Op>) -> Vec<Op> {
     //    defensively.
     for op in &mut kept {
         if has_jump_target(op)
-            && let Some(idx) = new_index
-                .get(op.extended_value as usize)
-                .copied()
-                .flatten()
+            && let Some(idx) = new_index.get(op.extended_value as usize).copied().flatten()
         {
             op.extended_value = idx as u32;
         }
@@ -271,12 +268,11 @@ mod tests {
     use super::*;
     use crate::engine::compile::compile_string_with_functions;
     use crate::engine::types::PhpResult;
-    use crate::engine::vm::{execute_ex, ExecuteData};
+    use crate::engine::vm::{ExecuteData, execute_ex};
     use std::sync::Arc;
 
     fn compile(code: &str) -> OpArray {
-        let (op_array, _) = compile_string_with_functions(code, "opt_test.php")
-            .expect("compile");
+        let (op_array, _) = compile_string_with_functions(code, "opt_test.php").expect("compile");
         op_array
     }
 
@@ -366,11 +362,11 @@ mod tests {
         );
         // But an even division folds.
         let op_array = compile("<?php $x = 10 / 2;");
-        assert!(op_array
-            .ops
-            .iter()
-            .any(|op| op.opcode == Opcode::QmAssign
-                && matches!(op.op1.value, PhpValue::Long(5))));
+        assert!(
+            op_array.ops.iter().any(
+                |op| op.opcode == Opcode::QmAssign && matches!(op.op1.value, PhpValue::Long(5))
+            )
+        );
     }
 
     #[test]
@@ -470,20 +466,22 @@ echo add(1, 2) . "," . $c->ten();
         // White-box: the function body should contain the folded literal
         // (300) feeding the surviving Add($a); the literal-literal 100 + 200
         // must be gone.
-        let (_, ft) =
-            compile_string_with_functions(code, "opt_test.php").expect("compile");
+        let (_, ft) = compile_string_with_functions(code, "opt_test.php").expect("compile");
         let add_fn = ft.lookup_function("add").expect("add fn");
         assert!(
-            !add_fn.ops.iter().any(|op| op.opcode == Opcode::Add
-                && matches!(op.op1.value, PhpValue::Long(100))),
+            !add_fn
+                .ops
+                .iter()
+                .any(|op| op.opcode == Opcode::Add && matches!(op.op1.value, PhpValue::Long(100))),
             "literal-literal add inside function should fold"
         );
-        assert!(add_fn
-            .ops
-            .iter()
-            .any(|op| op.opcode == Opcode::Add
-                && matches!(op.op1.value, PhpValue::Long(300))),
-            "expected folded 300 propagated into the surviving Add");
+        assert!(
+            add_fn
+                .ops
+                .iter()
+                .any(|op| op.opcode == Opcode::Add && matches!(op.op1.value, PhpValue::Long(300))),
+            "expected folded 300 propagated into the surviving Add"
+        );
     }
 
     #[test]
@@ -494,7 +492,10 @@ echo add(1, 2) . "," . $c->ten();
         optimize_script(&mut op_array, &mut ft);
         let after_first = op_array.ops.len();
         optimize_script(&mut op_array, &mut ft);
-        assert_eq!(op_array.ops.len(), after_first, "second pass must be a no-op");
+        assert_eq!(
+            op_array.ops.len(),
+            after_first,
+            "second pass must be a no-op"
+        );
     }
 }
-

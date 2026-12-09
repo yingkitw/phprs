@@ -1013,9 +1013,15 @@ echo "tokyo: " . $d->format("Y-m-d H:i:s T") . "\n";
         matches!(r, PhpResult::Success),
         "vm result: {r:?}, output: {out:?}"
     );
-    assert!(out.contains("default: 2024-01-15 10:30:00 UTC"), "output: {out:?}");
+    assert!(
+        out.contains("default: 2024-01-15 10:30:00 UTC"),
+        "output: {out:?}"
+    );
     // Tokyo is +9, so 10:30 + 9 = 19:30
-    assert!(out.contains("tokyo: 2024-01-15 19:30:00 Asia/Tokyo"), "output: {out:?}");
+    assert!(
+        out.contains("tokyo: 2024-01-15 19:30:00 Asia/Tokyo"),
+        "output: {out:?}"
+    );
 }
 
 #[test]
@@ -1055,7 +1061,10 @@ echo "isSuspended: " . ($fiber->isSuspended() ? "yes" : "no") . "\n";
     );
     assert!(out.contains("before start"), "output: {out:?}");
     assert!(out.contains("fiber started"), "output: {out:?}");
-    assert!(out.contains("start returned: suspended value"), "output: {out:?}");
+    assert!(
+        out.contains("start returned: suspended value"),
+        "output: {out:?}"
+    );
     assert!(out.contains("isSuspended: yes"), "output: {out:?}");
 }
 
@@ -1078,7 +1087,10 @@ echo "getReturn: " . $fiber->getReturn() . "\n";
         matches!(r, PhpResult::Success),
         "vm result: {r:?}, output: {out:?}"
     );
-    assert!(out.contains("resumed with: resume value"), "output: {out:?}");
+    assert!(
+        out.contains("resumed with: resume value"),
+        "output: {out:?}"
+    );
     assert!(out.contains("isTerminated: yes"), "output: {out:?}");
     assert!(out.contains("getReturn: done"), "output: {out:?}");
 }
@@ -1140,7 +1152,10 @@ $d = new DateTime("2024-07-15 12:00:00", new DateTimeZone("America/New_York"));
 echo $d->format("Y-m-d H:i:s O") . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     // July = EDT (-0400)
     assert!(out.contains("-0400"), "expected EDT in summer: {out:?}");
 }
@@ -1152,7 +1167,10 @@ $d = new DateTime("2024-01-15 12:00:00", new DateTimeZone("America/New_York"));
 echo $d->format("Y-m-d H:i:s O") . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     // January = EST (-0500)
     assert!(out.contains("-0500"), "expected EST in winter: {out:?}");
 }
@@ -1164,7 +1182,10 @@ $d = new DateTime("2024-07-15 12:00:00", new DateTimeZone("Europe/London"));
 echo $d->format("Y-m-d H:i:s O") . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     // July = BST (+0100)
     assert!(out.contains("+0100"), "expected BST in summer: {out:?}");
 }
@@ -1176,7 +1197,10 @@ $d = new DateTime("2024-01-15 12:00:00", new DateTimeZone("Europe/London"));
 echo $d->format("Y-m-d H:i:s O") . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     // January = GMT (+0000)
     assert!(out.contains("+0000"), "expected GMT in winter: {out:?}");
 }
@@ -1190,7 +1214,10 @@ echo $summer->format("O") . "\n";
 echo $winter->format("O") . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     // Tokyo has no DST — both should be +0900
     assert!(out.contains("+0900"), "expected +0900 in summer: {out:?}");
 }
@@ -1211,7 +1238,10 @@ echo $stack->pop() . "\n";
 echo ($stack->isEmpty() ? "yes" : "no") . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     assert!(out.contains("3\n"), "count after 3 pushes: {out:?}");
     assert!(out.contains("c\n"), "top should be c: {out:?}");
     assert!(out.contains("c\nb\n"), "pop c then b: {out:?}");
@@ -1236,10 +1266,16 @@ echo $queue->dequeue() . "\n";
 echo ($queue->isEmpty() ? "yes" : "no") . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     assert!(out.contains("3\n"), "count after 3 enqueues: {out:?}");
     assert!(out.contains("first\n"), "bottom should be first: {out:?}");
-    assert!(out.contains("first\nsecond\n"), "dequeue first then second: {out:?}");
+    assert!(
+        out.contains("first\nsecond\n"),
+        "dequeue first then second: {out:?}"
+    );
     assert!(out.contains("1\n"), "count after 2 dequeues: {out:?}");
     assert!(out.contains("third\n"), "dequeue third: {out:?}");
     assert!(out.contains("yes\n"), "isEmpty after all dequeues: {out:?}");
@@ -1263,7 +1299,10 @@ echo ($has_src ? "yes" : "no") . "\n";
 echo count($files) > 5 ? "many" : "few";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     assert!(out.contains("yes"), "should find Cargo.toml: {out:?}");
     assert!(out.contains("many"), "should have many files: {out:?}");
 }
@@ -1279,9 +1318,15 @@ echo $first_key . "\n";
 echo substr($first_path, 0, 2);
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     assert!(out.contains("0\n"), "first key should be 0: {out:?}");
-    assert!(out.contains("./") || out.contains(".\\"), "path should start with ./ or .\\: {out:?}");
+    assert!(
+        out.contains("./") || out.contains(".\\"),
+        "path should start with ./ or .\\: {out:?}"
+    );
 }
 
 #[test]
@@ -1301,9 +1346,15 @@ echo $heap->extract() . "\n";
 echo ($heap->isEmpty() ? "yes" : "no") . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     assert!(out.contains("4\n"), "count: {out:?}");
-    assert!(out.contains("7\n7\n5\n3\n1\n"), "extract in descending order: {out:?}");
+    assert!(
+        out.contains("7\n7\n5\n3\n1\n"),
+        "extract in descending order: {out:?}"
+    );
     assert!(out.contains("yes\n"), "isEmpty: {out:?}");
 }
 
@@ -1320,8 +1371,14 @@ echo $heap->extract() . "\n";
 echo $heap->extract() . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
-    assert!(out.contains("1\n1\n3\n"), "min-heap extracts in ascending order: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
+    assert!(
+        out.contains("1\n1\n3\n"),
+        "min-heap extracts in ascending order: {out:?}"
+    );
 }
 
 #[test]
@@ -1336,8 +1393,14 @@ echo $pq->extract() . "\n";
 echo $pq->extract() . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
-    assert!(out.contains("high\nmedium\nlow\n"), "priority queue extracts by priority: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
+    assert!(
+        out.contains("high\nmedium\nlow\n"),
+        "priority queue extracts by priority: {out:?}"
+    );
 }
 
 #[test]
@@ -1353,10 +1416,16 @@ echo ($info->isDir() ? "yes" : "no") . "\n";
 echo ($info->isReadable() ? "yes" : "no") . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     assert!(out.contains("Cargo.toml\n"), "filename: {out:?}");
     assert!(out.contains("yes\n"), "size > 0: {out:?}");
-    assert!(out.contains("yes\nno\nyes\n"), "isFile/isDir/isReadable: {out:?}");
+    assert!(
+        out.contains("yes\nno\nyes\n"),
+        "isFile/isDir/isReadable: {out:?}"
+    );
 }
 
 #[test]
@@ -1369,7 +1438,10 @@ echo trim($line1) . "\n";
 echo trim($line2) . "\n";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     assert!(out.contains("[package]"), "first line: {out:?}");
     assert!(out.contains("name = "), "second line: {out:?}");
 }
@@ -1386,7 +1458,10 @@ while (!$file->feof()) {
 echo $count > 10 ? "many" : "few";
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
     assert!(out.contains("many"), "should read many lines: {out:?}");
 }
 
@@ -1415,11 +1490,26 @@ try {
 }
 "#;
     let (r, out) = run_php(code).expect("run");
-    assert!(matches!(r, PhpResult::Success), "vm result: {r:?}, output: {out:?}");
-    assert!(out.contains("caught as Exception: runtime error"), "RuntimeException -> Exception: {out:?}");
-    assert!(out.contains("caught as RuntimeException: bad value"), "UnexpectedValueException -> RuntimeException: {out:?}");
-    assert!(out.contains("caught as LogicException: bad arg"), "InvalidArgumentException -> LogicException: {out:?}");
-    assert!(out.contains("caught as RuntimeException: overflow"), "OverflowException -> RuntimeException: {out:?}");
+    assert!(
+        matches!(r, PhpResult::Success),
+        "vm result: {r:?}, output: {out:?}"
+    );
+    assert!(
+        out.contains("caught as Exception: runtime error"),
+        "RuntimeException -> Exception: {out:?}"
+    );
+    assert!(
+        out.contains("caught as RuntimeException: bad value"),
+        "UnexpectedValueException -> RuntimeException: {out:?}"
+    );
+    assert!(
+        out.contains("caught as LogicException: bad arg"),
+        "InvalidArgumentException -> LogicException: {out:?}"
+    );
+    assert!(
+        out.contains("caught as RuntimeException: overflow"),
+        "OverflowException -> RuntimeException: {out:?}"
+    );
 }
 
 #[test]
@@ -1548,7 +1638,10 @@ echo filter_var("not-ip", 275) === false ? "false" : "ok";
 "#;
     let (result, out) = run_php(code).expect("compile");
     assert!(matches!(result, PhpResult::Success), "result: {result:?}");
-    assert_eq!(out, "42|3.14|foo@bar.com|false|http://example.com|false|192.168.1.1|false");
+    assert_eq!(
+        out,
+        "42|3.14|foo@bar.com|false|http://example.com|false|192.168.1.1|false"
+    );
 }
 
 #[test]
@@ -1592,8 +1685,10 @@ echo openssl_digest("hello", "sha256", true) === false ? "false" : "raw";
 "#;
     let (result, out) = run_php(code).expect("compile");
     assert!(matches!(result, PhpResult::Success), "result: {result:?}");
-    assert_eq!(out.split('|').next().unwrap(),
-        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+    assert_eq!(
+        out.split('|').next().unwrap(),
+        "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+    );
 }
 
 #[test]

@@ -332,7 +332,8 @@ pub fn try_inline_operation(opcode: Opcode, op1: &Val, op2: &Val) -> Option<Val>
         Opcode::Concat => {
             // Don't inline when either operand is an object — __toString
             // must be called via the regular path.
-            if matches!(op1.value, PhpValue::Object(_)) || matches!(op2.value, PhpValue::Object(_)) {
+            if matches!(op1.value, PhpValue::Object(_)) || matches!(op2.value, PhpValue::Object(_))
+            {
                 return None;
             }
             let s1 = crate::engine::operators::zval_get_string(op1);

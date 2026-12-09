@@ -42,9 +42,6 @@ tempfile = "3.10"
 log = "0.4"
 env_logger = "0.11"
 
-# JSON repair
-anyrepair = "0.2"
-
 # Regular expressions (std engine + fancy-regex for look-around)
 regex = "1.10"
 fancy-regex = "0.18"
@@ -57,9 +54,6 @@ unicode-segmentation = "1.11"
 
 # SQLite for PDO driver
 rusqlite = { version = "0.31", features = ["bundled"] }
-
-# Testing
-pulldown-cmark = "0.9"
 
 [profile.release]
 opt-level = 3
@@ -115,7 +109,9 @@ path = "examples/rust/string_operations.rs"
 
 # Workspace for binary crates
 [workspace]
-members = [
-    ".",
-    "bin/phprs",
-]
+members = ["."]
+# bin/phprs (phprs-cli) is excluded: its sources are compiled by the root
+# [[bin]] above, so keeping it a member would build the CLI twice and collide
+# on the `phprs` output filename (cargo issue 6313). It remains a valid
+# standalone package for `cargo install --path bin/phprs` (see README).
+exclude = ["bin/phprs"]

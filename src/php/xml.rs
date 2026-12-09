@@ -41,7 +41,10 @@ struct XmlParser<'a> {
 
 impl<'a> XmlParser<'a> {
     fn new(input: &'a str) -> Self {
-        Self { input: input.as_bytes(), pos: 0 }
+        Self {
+            input: input.as_bytes(),
+            pos: 0,
+        }
     }
 
     fn skip_decl_and_whitespace(&mut self) {
@@ -210,10 +213,10 @@ fn decode_entities(s: &str) -> String {
     let apos = format!("{}apos;", '&');
     let amp = format!("{}amp;", '&');
     s.replace(&lt, "<")
-     .replace(&gt, ">")
-     .replace(&quot, "\"")
-     .replace(&apos, "'")
-     .replace(&amp, "&")
+        .replace(&gt, ">")
+        .replace(&quot, "\"")
+        .replace(&apos, "'")
+        .replace(&amp, "&")
 }
 
 fn encode_entities(s: &str) -> String {

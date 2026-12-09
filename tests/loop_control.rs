@@ -8,7 +8,7 @@
 
 use phprs::engine::compile::compile_string_with_functions;
 use phprs::engine::types::PhpResult;
-use phprs::engine::vm::{execute_ex, ExecuteData};
+use phprs::engine::vm::{ExecuteData, execute_ex};
 use std::sync::Arc;
 
 /// Compile and run a PHP code string, returning (result, output)
@@ -207,7 +207,10 @@ echo $s;
 #[test]
 fn test_break_outside_loop_is_compile_error() {
     let result = compile_string_with_functions("<?php break;", "err.php");
-    assert!(result.is_err(), "break outside a loop must be a compile error");
+    assert!(
+        result.is_err(),
+        "break outside a loop must be a compile error"
+    );
 }
 
 #[test]
@@ -221,19 +224,16 @@ fn test_continue_outside_loop_is_compile_error() {
 
 #[test]
 fn test_break_too_many_levels_is_compile_error() {
-    let result = compile_string_with_functions(
-        "<?php while (true) { break 2; }",
-        "err.php",
+    let result = compile_string_with_functions("<?php while (true) { break 2; }", "err.php");
+    assert!(
+        result.is_err(),
+        "break 2 with one loop must be a compile error"
     );
-    assert!(result.is_err(), "break 2 with one loop must be a compile error");
 }
 
 #[test]
 fn test_break_zero_is_compile_error() {
-    let result = compile_string_with_functions(
-        "<?php while (true) { break 0; }",
-        "err.php",
-    );
+    let result = compile_string_with_functions("<?php while (true) { break 0; }", "err.php");
     assert!(result.is_err(), "break 0 must be a compile error");
 }
 

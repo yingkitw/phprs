@@ -8,7 +8,7 @@
 
 use phprs::engine::compile::compile_string_with_functions;
 use phprs::engine::types::PhpResult;
-use phprs::engine::vm::{execute_ex, ExecuteData};
+use phprs::engine::vm::{ExecuteData, execute_ex};
 use std::sync::Arc;
 
 /// Compile and run a PHP code string, returning (result, output)
