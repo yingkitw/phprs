@@ -453,3 +453,57 @@ All eight previously no-op opcodes now have dispatch handlers:
 | 13 | `file_get_contents` HTTP: no allowlist/timeout/size limit | **Still open** (`src/php/http_stream.rs`) |
 | 18 | README WordPress status wording | **Partially open** — status symbol is now consistent; the demo/partial framing remains |
 | 19 | CLI version | **Fixed** in this addendum |
+
+---
+
+## Addendum: Full Codebase Audit (2026-12-09)
+
+**Scope:** Whole workspace after the 2026-12-09 loop iterations (instanceof, class-method return types, static/obj-prop compound-assign fixes, `parent::`/`self::` scope resolution, closure-in-method fix, constructor promotion, zip 9 bump, dual install path).
+**Baseline:** `cargo build --workspace` ✅ (2 warnings); `cargo test --workspace` ✅ **760 passed, 0 failed, 1 ignored** (28 suites); `cargo clippy --workspace --all-targets` ✅ **1 warning** (pre-existing `bind_call_args` too-many-arguments, `dispatch_handlers.rs:5598`); `cargo fmt -- --check` ❌ drift (still open, e.g. `src/engine/array_ops.rs:168`).
+**Toolchain:** rustc 1.96.1; root deps on zip 9.9.0 (member `phprs-cli` still on zip 0.6.x).
+
+### Findings
+
+| # | Finding | Severity | Evidence / Location |
+|---|---------|----------|---------------------|
+| 1 | **README metric drift**: badge + two claims say "706 workspace tests" — actual **760**; feature list says "77 opcodes" — actual **78** (77 wired + reserved `AssignOp`; `InstanceOf` added 2026-12-09) | High | `README.md:10,39,58,68` |
+| 2 | **Dead dependencies**: `anyrepair` and `pulldown-cmark` declared in root `Cargo.toml`, **zero uses** in `src/` and `bin/phprs/src/` (verified by `use X::` / `X::` grep) | High | root `Cargo.toml` |
+| 3 | **`dispatch_handlers.rs` = 6,106 lines with zero inline tests** — 2.5× growth since the 2026-07-25 audit (2,430 lines); the VM's core dispatch has no in-file unit surface (coverage is indirect via integration tests). Highest-CRAP concentration in the tree | High | `src/engine/vm/dispatch_handlers.rs` |
+| 4 | **Bin filename collision**: root `[[bin]] phprs` (added for `cargo install --path .`) and the `phprs-cli` member bin share the output filename — cargo warns "may become a hard error in the future" (issue 6313). Both build targets duplicate the same sources | High | `Cargo.toml` `[[bin]]` + `bin/phprs/Cargo.toml` `[[bin]]` |
+| 5 | **Carry-forwards still open** (verified today): `unsafe impl Send/Sync` for `PhpValue`/`PhpObject` (`types.rs:181-182,432-433`); `random_int` bias via `i64::from_ne_bytes(...).abs()` (`hash.rs:543`); `http_stream.rs` has no timeout/allowlist/size cap; `cargo fmt` drift; `set_error_handler`/`set_exception_handler`/`register_shutdown_function` callbacks recorded but **never invoked**; `spl_autoload_register` never fired by class resolution; `string_intern.rs` unreferenced by the engine; JIT / function optimizer / opcode cache not wired into compile or VM path | Medium | as listed |
+| 6 | **Registered-but-hollow builtins**: `str_pad`, `str_shuffle` are in the builtin allowlist but have no dispatch implementation (return null); `file_put_contents` / `basename` helpers exist in `filesystem.rs` but are still not exposed as global builtins | Medium | `builtins.rs:354-355`, TODO item 6 |
+| 7 | **Silent-failure pattern in static dispatch**: `DoStaticCall` / `FetchStaticProp` return an empty result for unknown classes instead of erroring (observed: `self::`/`parent::` silently returned empty before the 2026-12-09 fix; PHP raises a fatal). The generic "read as statement" else-branch in `compile_string_stmt` still silently swallows unmatched statement forms | Medium | `dispatch_handlers.rs:~5175`, `statement/mod.rs:~757` |
+| 8 | **`(new X())->method()` still broken** — a method call on a parenthesized `new` resolves as a function call ("Call to undefined function"); re-confirmed 2026-12-09 | Medium | TODO competitive-intelligence list |
+| 9 | **Dual zip major versions in one workspace**: root on zip 9.9.0, member on 0.6.x — compiles fine (the single usage `ZipArchive::new`+`extract` is API-stable) but doubles the dep graph for one call site | Low | lockfile |
+| 10 | Thin-use deps (1-2 call sites each): `thiserror`, `toml`, `semver`, `tar`, `dirs`, `unicode-segmentation` — acceptable, listed for footprint awareness | Low | root `Cargo.toml` |
+
+### Fixed during the 2026-12-09 loop iterations (pre-audit)
+
+- `instanceof` operator (new `InstanceOf` opcode 77; `is_a` now matches interface display names)
+- Class-method return types verified + `parent` added to `is_type_hint`; stale TODO/MEMORY claims corrected
+- Statement-level `ClassName::$prop op= x` / `++` / `$obj->prop++` silent no-ops → real compile arms
+- `self::`/`parent::` compile-time resolution + closures-in-methods reachable again (function-table merge)
+- Constructor property promotion + PHP 8.0 trailing commas in parameter lists
+- Dual install path (`cargo install --path .` and `--path bin/phprs`) — the cause of finding #4
+
+### Doc changes made during this audit
+
+- `README.md`: test badge and claims 706 → **760**; opcode count 77 → **78** (77 wired).
+
+### Recommendations by priority
+
+1. **Consolidate the CLI targets** (finding #4): keep the root `[[bin]]` and drop the `phprs-cli` member (or vice versa) before cargo makes the collision a hard error.
+2. **Drop or use the dead deps** (finding #2): remove `anyrepair` and `pulldown-cmark` from root `Cargo.toml`.
+3. **Run `cargo fmt`** and commit (carry-forward, still ~open).
+4. **Split `dispatch_handlers.rs`** by domain (property ops, call ops, exception ops, array ops) and add inline unit tests for the pure helpers — the file is the change-risk center of the engine.
+5. Wire or remove the unwired scaffolding (JIT, function optimizer, opcode cache, string interner) — each is advertised in `ARCHITECTURE.md` but unreachable.
+6. Invoke or stop recording the error/exception/shutdown handler callbacks; fire registered autoloaders on class-miss.
+7. Expose `file_put_contents`/`basename`; implement or de-register `str_pad`/`str_shuffle`.
+8. Add timeout + size cap to `file_get_contents` HTTP; fix `random_int` bias; revisit `unsafe impl Send/Sync` with documented invariants.
+
+### Positive findings
+
+- Test suite grew 688 → 760 since the 2026-10-31 audit with zero failures; every new feature landed with a dedicated test file + runnable example.
+- Clippy is down to **1 warning** (from ~210 at the 2026-07-25 audit).
+- TODO.md's ⚠️ honesty markers (scaffolding-only JIT, parse-only attributes, no-op handlers) are accurate as of this audit.
+- MEMORY.md is current and was consulted/updated in every loop iteration this week.
