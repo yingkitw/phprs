@@ -1,6 +1,6 @@
 [package]
 name = "phprs"
-version = "0.2.1"
+version = "0.2.2"
 authors = ["Ying kit WONG"]
 license = "Apache-2.0"
 description = "PHP interpreter, compiler, runtime VM and package manager written in Rust. Memory-safe host code for running PHP scripts and popular PHP frameworks."
@@ -31,14 +31,14 @@ clap = { version = "4.5", features = ["derive"] }
 # Only the package manager needs an async runtime; `run` and `serve` are
 # fully synchronous, so the runtime is built lazily for `pkg` alone.
 tokio = { version = "1.0", default-features = false, features = ["rt", "net", "time", "macros"] }
-reqwest = { version = "0.12", features = ["json", "blocking"] }
+reqwest = { version = "0.12", features = ["blocking"] }
 toml = "0.8"
 semver = { version = "1.0", features = ["serde"] }
-zip = "9"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 tar = "0.4"
 flate2 = "1.0"
 sha2 = "0.10"
-getrandom = "0.2"
+getrandom = "0.4"
 dirs = "5.0"
 tempfile = "3.10"
 log = "0.4"

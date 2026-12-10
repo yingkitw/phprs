@@ -38,7 +38,7 @@ tokio = { version = "1.0", features = ["full"] }
 semver = { version = "1.0", features = ["serde"] }
 
 # Archive handling
-zip = "9"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 tar = "0.4"
 flate2 = "1.0"
 

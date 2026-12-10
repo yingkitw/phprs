@@ -553,7 +553,7 @@ pub(crate) fn dispatch(
             }
             let len = crate::engine::operators::zval_get_long(&args[0]) as usize;
             let mut buf = vec![0u8; len];
-            if getrandom::getrandom(&mut buf).is_ok() {
+            if getrandom::fill(&mut buf).is_ok() {
                 Ok(Some(string_val(&String::from_utf8_lossy(&buf))))
             } else {
                 Ok(Some(bool_val(false)))

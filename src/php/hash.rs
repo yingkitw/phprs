@@ -511,7 +511,7 @@ pub fn random_bytes(args: &[Val]) -> Result<Val, String> {
     }
 
     let mut bytes = vec![0u8; length];
-    getrandom::getrandom(&mut bytes).map_err(|e| format!("random_bytes(): {}", e))?;
+    getrandom::fill(&mut bytes).map_err(|e| format!("random_bytes(): {}", e))?;
 
     Ok(Val::new(
         PhpValue::String(Box::new(crate::php::kit::string_init(
@@ -539,7 +539,7 @@ pub fn random_int(args: &[Val]) -> Result<Val, String> {
     }
 
     let mut bytes = [0u8; 8];
-    getrandom::getrandom(&mut bytes).map_err(|e| format!("random_int(): {}", e))?;
+    getrandom::fill(&mut bytes).map_err(|e| format!("random_int(): {}", e))?;
     let random_val = i64::from_ne_bytes(bytes).abs();
     let range = (max - min + 1) as u64;
     let result = min + (random_val as u64 % range) as i64;
@@ -574,7 +574,7 @@ pub fn password_hash(args: &[Val]) -> Result<Val, String> {
 
     // Generate a random salt (22 base64 chars)
     let mut salt_bytes = [0u8; 16];
-    getrandom::getrandom(&mut salt_bytes).map_err(|e| format!("password_hash(): {}", e))?;
+    getrandom::fill(&mut salt_bytes).map_err(|e| format!("password_hash(): {}", e))?;
     let salt_b64 = base64_encode_bytes(&salt_bytes);
 
     // bcrypt format: $2y$${cost}$salt22chars
