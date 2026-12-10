@@ -519,3 +519,23 @@ All eight previously no-op opcodes now have dispatch handlers:
 | new `redundant_closure` surfaced by fmt | **Fixed** (`dispatch_handlers.rs:143`) |
 
 Post-fix verification: `cargo build --workspace` 0 warnings; `cargo test --workspace` 760 passed / 1 ignored / 0 failed (27 suites); `cargo clippy --workspace --all-targets` 1 pre-existing warning (`bind_call_args`); `cargo fmt -- --check` clean. Findings #1 (README metrics) were corrected during the audit itself. Remaining open: #3 (dispatch_handlers split), #5 carry-forwards, #6 hollow builtins, #7 silent static dispatch, #8 `(new X())->method()`.
+
+### Update — 2026-12-10: dispatch_handlers split + builtins modularization
+
+Finding #3 (the 6,106-line `dispatch_handlers.rs`) has been substantially addressed
+in a user-driven refactor completed this session:
+
+- `dispatch_handlers.rs` is down to **~3,620 lines** (-41%).
+- Built-in class method dispatch extracted to `src/engine/vm/class_methods/` —
+  12 per-class modules behind a registry interface (`MethodCall` in, `None`/
+  `Some(Ok(ExecResult))` out).
+- `bind_call_args` extracted to `src/engine/vm/args.rs`.
+- `builtins.rs` split into `builtins/` domain modules (arrays, strings, io,
+  math, crypto, variables, integrations, wordpress) with `builtins/table.rs`
+  as the canonical sorted, binary-searched registry.
+- Behavior-preserving: full suite green at **818 passed / 0 failed** after the
+  refactor; clippy clean except the pre-existing `bind_call_args` arity warning.
+
+Remaining from finding #3: inline `#[cfg(test)]` coverage in the remaining
+dispatch_handlers.rs code is still thin; the file is still the largest single
+module but no longer critically so.

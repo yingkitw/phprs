@@ -118,7 +118,7 @@ pub fn invoke_user_function(
     execute_data.ref_caller_scope = saved_symbol_table;
     execute_data.symbol_table = Some(crate::engine::types::PhpArray::new());
 
-    super::dispatch_handlers::bind_call_args(
+    super::args::bind_call_args(
         execute_data,
         &param_names,
         args,
@@ -242,7 +242,7 @@ pub fn invoke_magic_method(
 
     let arg_names: Vec<Option<String>> = vec![None; args.len()];
     let arg_by_ref: Vec<bool> = vec![false; args.len()];
-    super::dispatch_handlers::bind_call_args(
+    super::args::bind_call_args(
         execute_data,
         &param_names,
         args,
@@ -348,7 +348,7 @@ pub fn invoke_magic_method_with_this(
 
     let arg_names: Vec<Option<String>> = vec![None; args.len()];
     let arg_by_ref: Vec<bool> = vec![false; args.len()];
-    super::dispatch_handlers::bind_call_args(
+    super::args::bind_call_args(
         execute_data,
         &param_names,
         args,

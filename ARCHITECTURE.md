@@ -14,13 +14,25 @@ src/
 │   ├── lexer/        # Tokenizer (PHP 7/8 tokens)
 │   ├── vm/
 │   │   ├── opcodes.rs
-│   │   ├── dispatch_handlers.rs  # Opcode handlers + include path resolution
-│   │   ├── builtins.rs           # Built-in PHP functions
+│   │   ├── dispatch_handlers/     # Opcode handlers, one file per opcode family
+│   │   │   ├── mod.rs             #   + the opcode router (`dispatch_opcode`)
+│   │   │   ├── arithmetic.rs / variables.rs / control_flow.rs / arrays.rs
+│   │   │   └── objects.rs / calls.rs / exceptions.rs / methods.rs
+│   │   ├── builtins/              # Built-in PHP functions, one file per domain
+│   │   │   ├── strings.rs / arrays.rs / variables.rs / io.rs
+│   │   │   ├── math.rs / crypto.rs / integrations.rs / wordpress.rs
+│   │   │   └── table.rs           # canonical sorted (name, domain) table
+│   │   ├── class_methods/         # built-in classes, one module per class
+│   │   │   ├── mod.rs             # `ClassMethods` trait + `MethodCall` context
+│   │   │   └── datetime.rs, generator.rs, fiber.rs, array_iterator.rs,
+│   │   │       spl_stack.rs, spl_heap.rs, spl_file.rs, directory_iterator.rs,
+│   │   │       simplexml.rs, pdo.rs, reflection.rs
+│   │   ├── args.rs                # call-argument → parameter binding
 │   │   ├── builtin_capability_tests.rs  # Broad builtin tests
-│   │   ├── execute.rs            # Main loop, __FILE__/__DIR__
-│   │   ├── exception_dispatch.rs # try/catch/finally + cross-frame propagation
-│   │   ├── class_hierarchy.rs      # extends/implements member resolution
-│   │   └── callable.rs           # invoke_user_function + call_user_func helpers
+│   │   ├── execute.rs             # Main loop, __FILE__/__DIR__
+│   │   ├── exception_dispatch.rs  # try/catch/finally + cross-frame propagation
+│   │   ├── class_hierarchy.rs     # extends/implements member resolution
+│   │   └── callable.rs            # invoke_user_function + call_user_func helpers
 │   ├── jit.rs
 │   ├── function_optimizer.rs
 │   ├── opt.rs              # Post-compile passes: constant folding + DCE
@@ -45,7 +57,7 @@ PHP source
 
 ### Include / require resolution
 
-For relative paths, `execute_include` in `dispatch_handlers.rs` uses `resolve_include_path`:
+For relative paths, `execute_include` in `dispatch_handlers/calls.rs` uses `resolve_include_path`:
 
 1. If the path is absolute, use as-is.
 2. Else if `cwd.join(path)` exists as a file, use that (PHP cwd-first behavior).
@@ -68,8 +80,10 @@ Magic constants `__FILE__` and `__DIR__` are set per script in `execute.rs` from
 ## Virtual machine
 
 - **77 opcodes** (arithmetic, control flow, calls, OOP, includes, exceptions, …). 76 have dispatch handlers; `AssignOp` (28) is a reserved slot with no handler and is never emitted.
-- **Direct dispatch table** in `dispatch_handlers.rs`
-- **Built-ins** delegated from `builtins.rs` to `src/php/*` modules
+- **Direct dispatch table** in `dispatch_handlers/mod.rs`; the handlers themselves live in one file per opcode family (`arithmetic.rs`, `variables.rs`, `control_flow.rs`, `arrays.rs`, `objects.rs`, `calls.rs`, `exceptions.rs`, `methods.rs`).
+- **Built-in functions** live in `builtins/`, one module per domain. `builtins/table.rs` is the canonical sorted `(name, domain)` table: `is_builtin_function` is a binary search over it, and `execute_builtin_function` routes a call to its domain's `dispatch`. Guard tests assert the table is sorted and that every registered name actually dispatches.
+- **Built-in classes** live in `class_methods/`, one module per class, behind the `ClassMethods` trait. A handler receives a `MethodCall` (method name, receiver, VM state, result slots) and returns `None` when it does not implement the requested method, so the dispatcher falls through. Handlers never see the `Op` they were invoked from.
+- **Call-argument binding** is shared by function, method and static calls in `args.rs`.
 - **Cross-frame exception propagation**: every call site that runs a callee op-array restores caller state, then `propagate_after_call` (`src/engine/vm/exception_dispatch.rs`) re-dispatches the pending exception against the caller's try regions. `try_stack` entries carry `(TryCatchBegin idx, op_array filename)` so `dispatch_exception` only considers catches in the current op_array.
 
 Authoritative builtin coverage: `src/engine/vm/builtin_capability_tests.rs`.

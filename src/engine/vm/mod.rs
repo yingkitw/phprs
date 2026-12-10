@@ -21,7 +21,9 @@ mod tests;
 mod builtin_capability_tests;
 
 mod builtins;
+pub mod args;
 pub mod callable;
+pub mod class_methods;
 pub mod class_hierarchy;
 pub mod dispatch_handlers;
 pub mod exception_dispatch;
