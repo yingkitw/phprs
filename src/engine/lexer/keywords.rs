@@ -12,6 +12,7 @@ pub fn keyword_to_token(keyword: &str) -> TokenType {
         "for" => TokenType::T_FOR,
         "foreach" => TokenType::T_FOREACH,
         "function" => TokenType::T_FUNCTION,
+        "fn" => TokenType::T_FN,
         "class" => TokenType::T_CLASS,
         "return" => TokenType::T_RETURN,
         "echo" => TokenType::T_ECHO,
@@ -68,6 +69,7 @@ pub fn is_keyword(keyword: &str) -> bool {
             | "while"
             | "for"
             | "foreach"
+            | "fn"
             | "function"
             | "class"
             | "return"

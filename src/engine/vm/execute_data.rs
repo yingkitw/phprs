@@ -121,6 +121,11 @@ pub struct ExecuteData {
     /// Re-entrancy depth of `execute_ex` (includes recurse through it).
     /// Shutdown functions fire only when the outermost frame unwinds.
     pub vm_depth: usize,
+    /// Closure captures by closure function name: populated by `BindCapture`
+    /// ops at closure creation time, read when the closure is invoked to bind
+    /// the capture variables. Keyed by name (not instance) — closures created
+    /// in a loop overwrite each other's captures, a documented deviation.
+    pub closure_captures: std::collections::HashMap<String, std::collections::HashMap<String, crate::engine::types::Val>>,
     /// Late static binding: the class that was actually called (for static:: resolution)
     pub called_class: Option<String>,
     /// Stack for nested function call argument tracking (InitFCall pushes, DoFCall pops)
@@ -215,6 +220,7 @@ impl ExecuteData {
             exception_handler: None,
             shutdown_functions: Vec::new(),
             vm_depth: 0,
+            closure_captures: std::collections::HashMap::new(),
             called_class: None,
             call_arg_stack: Vec::new(),
             call_arg_by_ref: Vec::new(),

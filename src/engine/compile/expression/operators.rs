@@ -593,6 +593,12 @@ fn parse_multiplicative_expr_with_initial(
         return multiplicative_loop(lexer, context, result, next);
     }
 
+    // Handle T_FN (arrow function in expression position)
+    if initial_token.token_type == TokenType::T_FN {
+        let (result, next) = crate::engine::compile::function::compile_arrow_fn(lexer, context)?;
+        return multiplicative_loop(lexer, context, result, next);
+    }
+
     // Handle T_STATIC
     if initial_token.token_type == TokenType::T_STATIC {
         let static_val = crate::engine::facade::string_val("static");

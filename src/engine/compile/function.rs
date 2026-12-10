@@ -6,6 +6,7 @@ use super::context::CompileContext;
 use super::statement::parse_statement_block;
 use crate::engine::lexer::{Lexer, Token, TokenType};
 use crate::engine::types::Val;
+use crate::engine::vm::opcodes::Opcode;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -432,16 +433,158 @@ fn compile_closure_inner(
         .chain(captures.iter())
         .map(|p| crate::engine::vm::var_ref(p))
         .collect();
+    func_context.op_array.captures = captures.clone();
     func_context.op_array.variadic_param = params.1;
     func_context.op_array.ref_params = params.2;
 
     parse_statement_block(lexer, &mut func_context)?;
+    // Merge nested closure registrations — see compile_arrow_fn.
+    let nested_ft = std::mem::take(&mut func_context.function_table);
     let func_op_array = func_context.finalize();
     context
         .function_table
         .store_function(&closure_name, func_op_array);
+    context.function_table.merge(nested_ft);
+
+    // Creation-time capture binding: these ops execute inline exactly where
+    // the closure expression appears, copying the current outer values into
+    // the capture registry (PHP: captures bind by value at creation).
+    for cap in &captures {
+        let cap_clean = cap.strip_prefix('$').unwrap_or(cap);
+        context.emit_opcode(
+            Opcode::BindCapture,
+            crate::engine::facade::string_val(&closure_name),
+            crate::engine::facade::string_val(cap_clean),
+            crate::engine::vm::var_ref(cap_clean),
+        );
+    }
 
     let val = crate::engine::facade::string_val(&closure_name);
     let next_token = lexer.next_token()?;
     Ok((val, next_token))
+}
+
+/// Compile an arrow function: fn($params) => expr  (PHP 7.4+)
+/// Desugars to a closure whose body is `return expr;` and whose captures are
+/// every enclosing-scope variable the expression references (PHP: implicit
+/// by-value capture at creation time).
+pub fn compile_arrow_fn(
+    lexer: &mut Lexer,
+    context: &mut CompileContext,
+) -> Result<(Val, Token), String> {
+    // 'fn' consumed. Expect '('
+    let paren_token = lexer.next_token()?;
+    if !is_punct(&paren_token, "(") {
+        return Err("Expected '(' after 'fn' in arrow function".to_string());
+    }
+    let lineno = paren_token.lineno;
+    let params = parse_params(lexer, context)?;
+
+    // Optional return type `: type`
+    let mut next = lexer.next_token()?;
+    if is_punct(&next, ":") {
+        let type_token = lexer.next_token()?;
+        if is_punct(&type_token, "?") {
+            let _actual_type = lexer.next_token()?;
+        }
+        next = lexer.next_token()?;
+    }
+    if next.token_type != TokenType::T_DOUBLE_ARROW {
+        return Err(format!(
+            "Expected '=>' in arrow function, got {:?}",
+            next.token_type
+        ));
+    }
+
+    let closure_name = format!(
+        "__closure_{}",
+        CLOSURE_COUNTER.fetch_add(1, Ordering::Relaxed)
+    );
+    let mut func_context = CompileContext::new();
+    func_context.set_filename(context.filename.as_deref().unwrap_or(""));
+    func_context.set_line(lineno);
+    func_context.current_class = context.current_class.clone();
+    func_context.parent_class = context.parent_class.clone();
+    func_context.op_array.function_name = Some(closure_name.clone());
+    func_context.op_array.vars = params
+        .0
+        .iter()
+        .map(|p| crate::engine::vm::var_ref(p))
+        .collect();
+    func_context.op_array.variadic_param = params.1;
+    func_context.op_array.ref_params = params.2;
+
+    // Body: a single expression, compiled as `return expr;`
+    let peek = lexer.next_token()?;
+    let (body_val, after) =
+        crate::engine::compile::expression::operators::parse_ternary_expr_with_initial(
+            lexer,
+            &mut func_context,
+            peek,
+        )?;
+    func_context.emit_opcode(
+        Opcode::Return,
+        body_val,
+        crate::engine::facade::null_val(),
+        crate::engine::facade::null_val(),
+    );
+
+    // Implicit captures: scan the compiled body for variable references.
+    // Nested arrow fns contribute their BindCapture ops here, which correctly
+    // re-capture the outer variable into the outer closure's scope.
+    let param_names: std::collections::HashSet<String> = params
+        .0
+        .iter()
+        .map(|p| p.strip_prefix('$').unwrap_or(p).to_string())
+        .collect();
+    const SUPERGLOBALS: &[&str] = &[
+        "_GET", "_POST", "_SERVER", "_FILES", "_COOKIE", "_SESSION", "_REQUEST", "_ENV",
+        "GLOBALS", "this",
+    ];
+    let mut captures: Vec<String> = Vec::new();
+    for op in &func_context.op_array.ops {
+        for operand in [&op.op1, &op.op2, &op.result] {
+            if crate::engine::vm::execute_data::is_var_ref(operand)
+                && let crate::engine::types::PhpValue::String(ref s) = operand.value
+            {
+                let name = s.as_str();
+                if !param_names.contains(name)
+                    && !SUPERGLOBALS.contains(&name)
+                    && !captures.iter().any(|c| c == name)
+                {
+                    captures.push(name.to_string());
+                }
+            }
+        }
+    }
+    for cap in &captures {
+        func_context
+            .op_array
+            .vars
+            .push(crate::engine::vm::var_ref(cap));
+    }
+    func_context.op_array.captures = captures.clone();
+
+    // Nested closures/arrow fns compiled inside the body registered in the
+    // throwaway context — merge them into the enclosing table or they are
+    // unresolvable at runtime.
+    let nested_ft = std::mem::take(&mut func_context.function_table);
+    let func_op_array = func_context.finalize();
+    context
+        .function_table
+        .store_function(&closure_name, func_op_array);
+    context.function_table.merge(nested_ft);
+
+    // Creation-time capture binding in the enclosing scope (same as closures).
+    for cap in &captures {
+        context.emit_opcode(
+            Opcode::BindCapture,
+            crate::engine::facade::string_val(&closure_name),
+            crate::engine::facade::string_val(cap),
+            crate::engine::vm::var_ref(cap),
+        );
+    }
+
+    let val = crate::engine::facade::string_val(&closure_name);
+    Ok((val, after))
 }

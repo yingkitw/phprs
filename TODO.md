@@ -358,6 +358,18 @@ Seeded from comparing against Zend/HHVM/PeachPie feature surfaces, ordered by va
 
 9. ~~**Class-not-found as catchable Error + docs drift guard + clippy zero**~~ **Done (2026-12-10)** — scorecard-driven batch. (a) `new MissingClass()` was a **silent hollow object** — now raises a catchable `Error` ("Class "X" not found") after the autoload chain fails, matching PHP; standard throwables and built-in classes exempt; blast radius suite-wide was one example. (b) `tests/docs_sync.rs` drift guard (peer-learning adoption): README test-count badge/prose and opcode-count claims must match scanned reality — immediately caught real drift (857 vs 860 scan, and internally inconsistent "77 vs 78 opcodes" claims — truth: 77 variants). (c) clippy **zero warnings** for the first time (bind_call_args justified-allow with documented reasoning, collapsible-if fixed). Covered by `tests/lifecycle_hooks.rs` (+2 cases), `tests/docs_sync.rs` (3 cases).
 
+### Competitive intelligence — batch 2 (2026-12-10, probe-verified gaps)
+
+Probed against the current binary; every item reproduces as stated. Ordered by value-per-effort. Modern PHP code (Laravel/Symfony/WordPress plugins) uses arrow functions, destructuring and unpacking pervasively — these are the gates to real-world framework code.
+
+0. ~~**Arrow functions** (PHP 7.4)~~ — **DONE 2026-12-10**. `fn($x) => expr` desugars to a closure returning the expression, with implicit captures scanned from the compiled body ops. Required fixing two latent bugs first: (a) closure `use` captures were never bound at runtime (variables listed in op_array.vars, nothing populated them) — fixed with the `BindCapture` opcode emitted at closure creation + `apply_closure_captures` at invocation (both UDF paths); (b) nested closures registered in the closure's throwaway CompileContext and were unresolvable — the nested function table now merges into the enclosing one (fixes `function` inside `function` too, pre-existing). Deviations: capture registry keyed by closure name — same closure expression created in a loop overwrites earlier captures (PHP keys by instance); superglobals/`$this` excluded from auto-capture. Tests: `tests/arrow_functions.rs` (8), `tests/closure_captures.rs` (8); example `examples/arrow_functions.php`. Lexer learned the `fn` keyword (T_FN was defined but never emitted).
+1. **Array unpacking in literals** (PHP 7.4 numeric / 8.1 string keys) — `[...$a, 3]` is a compile error (`Unexpected token: T_ELLIPSIS`).
+2. **Destructuring assignment** (PHP 7.1) — `[$a, $b] = $arr` and `list($a, $b) = $arr`; probe: `list()` falls through to undefined function, short form produces no output.
+3. **`yield from` delegation** (PHP 7.0) — generator-to-generator delegation; compile error today.
+4. **References `&$var`** — assignment references compile-error (`T_AMPERSAND...` unexpected). Large semantic item touching the whole engine; partial reference support exists only for function params. Defer until framework work demands it.
+5. **`Closure::bind`/`bindTo`** — rebinding `$this` and scope; probe resolves to an undefined call. Depends on closure internals.
+6. **json_decode assoc-path verification** — `json_encode` works; `json_decode(..., true)` chain needs a pinning test (probe output truncated ambiguously).
+
 ### Standard Library Extensions
 - [x] **DateTime/DateTimeImmutable** - Basic date/time manipulation
   - [x] `date()`, `strtotime()`, `mktime()`, `time()`, `microtime()`
@@ -395,11 +407,11 @@ Seeded from comparing against Zend/HHVM/PeachPie feature surfaces, ordered by va
   - [x] DirectoryIterator (construction, valid/current/getFilename/getPathname/getPath/key/next/rewind)
   - [x] Exceptions (SPL exception hierarchy — RuntimeException, LogicException, InvalidArgumentException, BadMethodCallException, OutOfBoundsException, OverflowException, UnderflowException, UnexpectedValueException, RangeException, DomainException, LengthException, BadFunctionCallException)
   - [x] File handling (SplFileInfo — getPath/getFilename/getPathname/getRealPath/getSize/isFile/isDir/isReadable/isWritable; SplFileObject — fgets/fread/fwrite/feof/rewind)
-- [x] **Autoloading** - `spl_autoload_register()`, `spl_autoload_unregister()`, `spl_autoload_functions()` (runtime registration); PSR-4 autoloader generation (package manager). ⚠️ Registered autoloaders are **never invoked** by class resolution.
+- [x] **Autoloading** - `spl_autoload_register()`, `spl_autoload_unregister()`, `spl_autoload_functions()` (runtime registration); PSR-4 autoloader generation (package manager). Autoloaders fire on missing-class instantiation (2026-12-10).
 - [x] **Error handling improvements**
-  - [x] Custom error handlers (`set_error_handler()`) — ⚠️ the callback is **recorded but never invoked**
-  - [x] Exception handlers (`set_exception_handler()`) — ⚠️ the callback is **recorded but never invoked**
-  - [x] Shutdown functions (`register_shutdown_function()`) — ⚠️ the callback is **recorded but never invoked**
+  - [x] Custom error handlers (`set_error_handler()`) — invoked by `trigger_error`/`user_error` (2026-12-10)
+  - [x] Exception handlers (`set_exception_handler()`) — invoked on uncaught exceptions at script end (2026-12-10)
+  - [x] Shutdown functions (`register_shutdown_function()`) — invoked in registration order at script end (2026-12-10)
 - [x] **Output buffering enhancements**
   - [x] `ob_start()` with callbacks (builtin callback invocation on `ob_end_flush`/`ob_get_flush`) — ⚠️ only **builtin** callbacks resolve; user-defined PHP functions are silently ignored
   - [x] `ob_get_clean()`, `ob_get_flush()`, `ob_get_level()`

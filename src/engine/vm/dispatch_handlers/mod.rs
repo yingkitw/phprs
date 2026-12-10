@@ -97,6 +97,7 @@ pub fn dispatch_opcode(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRe
         Opcode::IsSmaller => execute_is_smaller(op, execute_data),
         Opcode::IsSmallerOrEqual => execute_is_smaller_or_equal(op, execute_data),
         Opcode::InstanceOf => execute_instance_of(op, execute_data),
+        Opcode::BindCapture => execute_bind_capture(op, execute_data),
         _ => Ok(ExecResult::Continue),
     }
 }

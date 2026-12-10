@@ -623,6 +623,11 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
                     &arg_by_ref,
                     &func_op_array.param_defaults,
                 );
+                crate::engine::vm::args::apply_closure_captures(
+                    execute_data,
+                    &func_name,
+                    &func_op_array.captures,
+                );
 
                 let saved_script_dir = execute_data.current_script_dir.clone();
                 let saved_magic_dir = execute_data.constants.get("__DIR__").map(clone_val);

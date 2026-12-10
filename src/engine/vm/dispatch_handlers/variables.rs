@@ -242,3 +242,19 @@ pub fn execute_yield(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecResu
     Ok(ExecResult::Continue)
 }
 
+/// BindCapture: record a closure capture value at creation time.
+/// op1 = closure name constant, op2 = capture variable name constant,
+/// result = operand holding the captured value.
+pub fn execute_bind_capture(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecResult, String> {
+    let closure_name = crate::engine::operators::zval_get_string(&op.op1);
+    let var_name_raw = crate::engine::operators::zval_get_string(&op.op2);
+    let vn = var_name_raw.as_str();
+    let var_name = vn.strip_prefix('$').unwrap_or(vn).to_string();
+    let value = resolve_operand(&op.result, execute_data);
+    execute_data
+        .closure_captures
+        .entry(closure_name.as_str().to_string())
+        .or_default()
+        .insert(var_name, clone_val(&value));
+    Ok(ExecResult::Continue)
+}

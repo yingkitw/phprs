@@ -133,3 +133,29 @@ pub(crate) fn bind_call_args<S: AsRef<str>>(
     }
 }
 
+/// Bind closure captures after positional/named argument binding.
+/// PHP semantics: captures bind by value at creation time; they were recorded
+/// in the registry by `BindCapture` ops and always win over positional binding
+/// (capture vars trail the real parameters in `op_array.vars`).
+pub(crate) fn apply_closure_captures(
+    execute_data: &mut ExecuteData,
+    closure_name: &str,
+    captures: &[String],
+) {
+    if captures.is_empty() {
+        return;
+    }
+    let Some(recorded) = execute_data.closure_captures.get(closure_name) else {
+        return;
+    };
+    let pairs: Vec<(String, Val)> = captures
+        .iter()
+        .filter_map(|cap| {
+            let clean = cap.strip_prefix('$').unwrap_or(cap);
+            recorded.get(clean).map(|v| (clean.to_string(), clone_val(v)))
+        })
+        .collect();
+    for (name, val) in pairs {
+        execute_data.set_var(&name, val);
+    }
+}

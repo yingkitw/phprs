@@ -84,6 +84,7 @@ pub enum Opcode {
     UnsetDim = 75,     // Unset array element (op1=container var, op2=key)
     Yield = 76,        // Generator yield: op1=value to yield, result=temp for sent value
     InstanceOf,        // instanceof: op1=subject, op2=target class name, result=bool
+    BindCapture,      // Closure capture at creation: op1=closure name, op2=capture var name, result=value operand
     /// Sentinel: one past the last real opcode (auto-numbered). Keep last,
     /// never dispatch on it. New opcodes go right above with no explicit
     /// discriminant and the dispatch table grows automatically.
@@ -139,6 +140,10 @@ pub struct OpArray {
     pub param_defaults: Vec<Option<Val>>,
     /// True if the function body contains `yield` (makes it a generator).
     pub is_generator: bool,
+    /// Closure capture variable names (`use ($a, $b)` or arrow-fn auto-captures),
+    /// trailing after the real parameters in `vars`. Bound at invocation time
+    /// from the per-closure capture registry (see `ExecuteData::closure_captures`).
+    pub captures: Vec<String>,
 }
 
 impl OpArray {
@@ -155,6 +160,7 @@ impl OpArray {
             ref_params: Vec::new(),
             param_defaults: Vec::new(),
             is_generator: false,
+            captures: Vec::new(),
         }
     }
 
@@ -172,6 +178,7 @@ impl OpArray {
             ref_params: Vec::new(),
             param_defaults: Vec::new(),
             is_generator: false,
+            captures: Vec::new(),
         }
     }
 
@@ -217,6 +224,7 @@ pub fn get_opcode_name(opcode: Opcode) -> &'static str {
         Opcode::UnsetObjProp => "UNSET_OBJ_PROP",
         Opcode::UnsetDim => "UNSET_DIM",
         Opcode::InstanceOf => "INSTANCEOF",
+        Opcode::BindCapture => "BIND_CAPTURE",
         _ => "UNKNOWN",
     }
 }
