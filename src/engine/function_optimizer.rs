@@ -321,7 +321,7 @@ impl FunctionOptimizer {
             self.execute_inlined_function(&inlined, execute_data)?
         } else {
             // Execute normally
-            self.execute_normal_function(execute_data, op_array)?
+            self.execute_normal_function(execute_data, &std::sync::Arc::new(op_array.clone()))?
         };
 
         // Update call statistics
@@ -363,13 +363,10 @@ impl FunctionOptimizer {
     fn execute_normal_function(
         &self,
         execute_data: &mut ExecuteData,
-        op_array: &OpArray,
+        op_array: &std::sync::Arc<OpArray>,
     ) -> Result<PhpResult, String> {
         // Use normal execution path
-        Ok(crate::engine::vm::execute::execute_ex(
-            execute_data,
-            op_array,
-        ))
+        Ok(crate::engine::vm::execute::execute_ex(execute_data, op_array))
     }
 
     /// Get optimization statistics

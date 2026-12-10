@@ -204,7 +204,7 @@ fn test_php_execution_empty() {
     let op_array = OpArray::new("test.php".to_string());
     let mut execute_data = ExecuteData::new();
 
-    let result = execute_ex(&mut execute_data, &op_array);
+    let result = execute_ex(&mut execute_data, &std::sync::Arc::new(op_array));
     // Empty op array should execute successfully
     assert!(matches!(result, PhpResult::Success));
 }
@@ -221,7 +221,7 @@ fn test_php_compile_and_execute_simple() {
     let mut execute_data = ExecuteData::new();
 
     // Try to execute (may not fully work yet, but should not panic)
-    let exec_result = execute_ex(&mut execute_data, &op_array);
+    let exec_result = execute_ex(&mut execute_data, &std::sync::Arc::new(op_array));
     // Execution may succeed or fail depending on implementation
     // Just verify it doesn't panic
     assert!(matches!(

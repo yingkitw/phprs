@@ -281,7 +281,7 @@ mod tests {
         crate::php::output::php_output_start().map_err(|e| e.to_string())?;
         let mut ed = ExecuteData::new();
         ed.function_table = Some(Arc::new(ft));
-        let result = execute_ex(&mut ed, &op_array);
+        let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
         let output = crate::php::output::php_output_end().map_err(|e| e.to_string())?;
         Ok((result, output))
     }

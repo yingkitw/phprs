@@ -171,7 +171,7 @@ fn call_magic_tostring(
         method_op_array.ops = ops;
         let saved_try_depth = execute_data.try_stack.len();
         let (_status, return_val) =
-            super::execute::execute_ex_returning(execute_data, &method_op_array);
+            super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
         execute_data.op_array = saved_op_array;
         execute_data.current_op = saved_current_op;
         execute_data.called_class = saved_called_class;
@@ -533,6 +533,31 @@ pub fn execute_assign(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRes
     Ok(ExecResult::Continue)
 }
 
+/// Store `val` into the array `arr` under `key` (or append it).
+///
+/// Shared by the in-place array assignment paths.
+#[inline]
+fn assign_dim_into(arr: &mut PhpArray, append: bool, key: &Option<Val>, val: Val) {
+    if append {
+        let next_idx = arr.n_num_used as u64;
+        let _ = crate::engine::hash::hash_add_or_update(arr, None, next_idx, val, 0);
+    } else if let Some(key) = key {
+        match &key.value {
+            PhpValue::Long(i) => {
+                let _ = crate::engine::hash::hash_add_or_update(arr, None, *i as u64, val, 0);
+            }
+            PhpValue::Double(d) if d.fract() == 0.0 => {
+                let _ = crate::engine::hash::hash_add_or_update(arr, None, *d as i64 as u64, val, 0);
+            }
+            PhpValue::String(ks) => {
+                let key_zs = Box::new(crate::engine::string::string_init(ks.as_str(), false));
+                let _ = crate::engine::hash::hash_add_or_update(arr, Some(&*key_zs), 0, val, 0);
+            }
+            _ => {}
+        }
+    }
+}
+
 #[inline]
 pub fn execute_assign_dim(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecResult, String> {
     let val = resolve_operand(&op.op2, execute_data);
@@ -543,6 +568,21 @@ pub fn execute_assign_dim(op: &Op, execute_data: &mut ExecuteData) -> Result<Exe
         Some(resolve_operand(&op.result, execute_data))
     };
 
+    // Fast path: update the container **in place**. Copying the container
+    // array out of the scope and writing it back is O(n) per assignment,
+    // which turns `for (...) { $a[$k] = $v; }` into O(n²).
+    if let Some(slot) = execute_data.scope_value_mut(&op.op1) {
+        if slot.get_type() == PhpType::Null {
+            *slot = Val::new(PhpValue::Array(Box::default()), PhpType::Array);
+        }
+        if let PhpValue::Array(ref mut arr) = slot.value {
+            assign_dim_into(arr, append, &key, val);
+        }
+        return Ok(ExecResult::Continue);
+    }
+
+    // Slow path: the operand does not name a scope slot (a literal or a
+    // computed expression). Fall back to copy-modify-write-back.
     let write_back = |execute_data: &mut ExecuteData, container: Val, op1: &Val| {
         if is_temp_ref(op1) {
             if let PhpValue::Long(idx) = op1.value {
@@ -570,30 +610,7 @@ pub fn execute_assign_dim(op: &Op, execute_data: &mut ExecuteData) -> Result<Exe
     }
 
     if let PhpValue::Array(ref mut arr) = container.value {
-        if append {
-            let next_idx = arr.n_num_used as u64;
-            let _ = crate::engine::hash::hash_add_or_update(arr, None, next_idx, val, 0);
-        } else if let Some(key) = key {
-            match &key.value {
-                PhpValue::Long(i) => {
-                    let _ = crate::engine::hash::hash_add_or_update(arr, None, *i as u64, val, 0);
-                }
-                PhpValue::Double(d) if d.fract() == 0.0 => {
-                    let _ = crate::engine::hash::hash_add_or_update(
-                        arr,
-                        None,
-                        *d as i64 as u64,
-                        val,
-                        0,
-                    );
-                }
-                PhpValue::String(ks) => {
-                    let key_zs = Box::new(crate::engine::string::string_init(ks.as_str(), false));
-                    let _ = crate::engine::hash::hash_add_or_update(arr, Some(&*key_zs), 0, val, 0);
-                }
-                _ => {}
-            }
-        }
+        assign_dim_into(arr, append, &key, val);
         write_back(execute_data, container, &op.op1);
     }
     Ok(ExecResult::Continue)
@@ -736,7 +753,7 @@ fn fcc_invoke_static_method(
         &params,
         &args,
         &arg_names,
-        &variadic,
+        variadic.as_deref(),
         &ref_params,
         &arg_by_ref,
         &param_defaults,
@@ -746,7 +763,7 @@ fn fcc_invoke_static_method(
     let mut method_op_array = OpArray::with_capacity(ops.len(), oparray_filename);
     method_op_array.ops = ops;
     let (_status, return_val) =
-        super::execute::execute_ex_returning(execute_data, &method_op_array);
+        super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
 
     execute_data.op_array = saved_op_array;
     execute_data.current_op = saved_current_op;
@@ -803,7 +820,7 @@ fn fcc_invoke_instance_method(
         &params,
         &args,
         &arg_names,
-        &variadic,
+        variadic.as_deref(),
         &ref_params,
         &arg_by_ref,
         &param_defaults,
@@ -813,7 +830,7 @@ fn fcc_invoke_instance_method(
     let mut method_op_array = OpArray::with_capacity(ops.len(), oparray_filename);
     method_op_array.ops = ops;
     let (_status, return_val) =
-        super::execute::execute_ex_returning(execute_data, &method_op_array);
+        super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
 
     execute_data.op_array = saved_op_array;
     execute_data.current_op = saved_current_op;
@@ -876,7 +893,7 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
         method_op_array.ops = ops;
         let saved_try_depth = execute_data.try_stack.len();
         let (_status, return_val) =
-            super::execute::execute_ex_returning(execute_data, &method_op_array);
+            super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
         execute_data.op_array = saved_op_array;
         execute_data.current_op = saved_current_op;
         execute_data.current_script_dir = saved_script_dir;
@@ -903,13 +920,21 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
     let arg_names: Vec<Option<String>> = execute_data.call_arg_names.drain(names_base..).collect();
     let arg_by_ref: Vec<bool> = execute_data.call_arg_by_ref.drain(base..).collect();
 
-    if let Some(result) = try_invoke_first_class_callable(
-        &resolved_op1,
-        args.clone(),
-        arg_names.clone(),
-        arg_by_ref.clone(),
-        execute_data,
-    )? {
+    // A first-class callable is an array or a `Callable`-typed value. Check
+    // that *before* handing the arguments over: the helper takes them by
+    // value, and cloning three vectors on every ordinary call was pure
+    // overhead.
+    let is_first_class_callable = matches!(resolved_op1.value, PhpValue::Array(_))
+        || resolved_op1.get_type() == PhpType::Callable;
+    if is_first_class_callable
+        && let Some(result) = try_invoke_first_class_callable(
+            &resolved_op1,
+            args.clone(),
+            arg_names.clone(),
+            arg_by_ref.clone(),
+            execute_data,
+        )?
+    {
         // A first-class callable (method string, closure, …) may have thrown.
         if let Some(er) = crate::engine::vm::exception_dispatch::propagate_after_call(
             execute_data,
@@ -923,17 +948,33 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
         return Ok(ExecResult::Continue);
     }
 
-    let func_name = crate::engine::operators::zval_get_string(&resolved_op1)
-        .as_str()
-        .to_ascii_lowercase();
+    let raw_name = crate::engine::operators::zval_get_string(&resolved_op1);
+    let name_str = raw_name.as_str();
+    // Function names are case-insensitive, but they are almost always
+    // already lowercase — avoid allocating a lowercased copy for that case.
+    let func_name: std::borrow::Cow<'_, str> = if name_str
+        .bytes()
+        .any(|b| b.is_ascii_uppercase())
+    {
+        std::borrow::Cow::Owned(name_str.to_ascii_lowercase())
+    } else {
+        std::borrow::Cow::Borrowed(name_str)
+    };
 
     increment_execution_counter(&func_name);
 
     // Builtins may re-enter the VM for user callbacks (call_user_func,
     // array_map, …). If such a callback threw uncaught, re-dispatch the
     // pending exception against this frame.
+    //
+    // The builtin dispatch is a ~290-arm string match, so skip it entirely
+    // for user-defined functions — the membership test is a binary search.
     let builtin_try_depth = execute_data.try_stack.len();
-    let fcall_result = execute_builtin_function(&func_name, &args, execute_data);
+    let fcall_result = if super::builtins::is_builtin_function(&func_name) {
+        execute_builtin_function(&func_name, &args, execute_data)
+    } else {
+        Ok(None)
+    };
     if let Some(er) =
         crate::engine::vm::exception_dispatch::propagate_after_call(execute_data, builtin_try_depth)
     {
@@ -957,56 +998,41 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
                 return Ok(ExecResult::Continue);
             }
             // User-defined function lookup (skip JIT fallback — generic JIT interpreter can loop)
-            let func_data: Option<(Vec<String>, Option<String>, super::opcodes::OpArray)> =
-                execute_data
-                    .function_table
-                    .as_ref()
+            //
+            // The function table is reached through a cheap `Arc` clone so
+            // the compiled op array can be reused instead of deep-copied on
+            // every call.
+            // Scope the function-table handle: it must be dropped before the
+            // call runs, because `include` merges into the table and needs
+            // the `Arc` to be uniquely owned at that point.
+            let func_op_array: Option<std::sync::Arc<super::opcodes::OpArray>> = {
+                let function_table = execute_data.function_table.clone();
+                function_table
+                    .as_deref()
                     .and_then(|ft| {
                         ft.downcast_ref::<crate::engine::compile::function_table::FunctionTable>()
                     })
                     .and_then(|ft| ft.lookup_function(&func_name))
-                    .map(|func_op_array| {
-                        // Extract param names from vars - optimized with capacity
-                        let param_names: Vec<String> = func_op_array
-                            .vars
-                            .iter()
-                            .map(|v| {
-                                if let PhpValue::String(ref s) = v.value {
-                                    let name = s.as_str();
-                                    name.strip_prefix('$').unwrap_or(name).to_string()
-                                } else {
-                                    String::new()
-                                }
-                            })
-                            .collect();
-                        let variadic = func_op_array.variadic_param.clone();
-                        // Clone the op array with capacity
-                        let mut cloned = super::opcodes::OpArray::with_capacity(
-                            func_op_array.ops.len(),
-                            func_op_array.filename.clone().unwrap_or_default(),
-                        );
-                        cloned.function_name = func_op_array.function_name.clone();
-                        cloned.ref_params = func_op_array.ref_params.clone();
-                        cloned.variadic_param = func_op_array.variadic_param.clone();
-                        cloned.param_defaults = func_op_array
-                            .param_defaults
-                            .iter()
-                            .map(|d| d.as_ref().map(clone_val))
-                            .collect();
-                        cloned.is_generator = func_op_array.is_generator;
-                        for op in &func_op_array.ops {
-                            cloned.add_op(super::opcodes::Op::new(
-                                op.opcode,
-                                clone_val(&op.op1),
-                                clone_val(&op.op2),
-                                clone_val(&op.result),
-                                op.extended_value,
-                            ));
-                        }
-                        (param_names, variadic, cloned)
-                    });
+                    .cloned()
+            };
 
-            if let Some((param_names, variadic_param, func_op_array)) = func_data {
+            if let Some(func_op_array) = func_op_array {
+                // Extract param names from vars - optimized with capacity
+                // Borrow the parameter names from the compiled op array
+                // instead of allocating a `String` per parameter per call.
+                let param_names: Vec<&str> = func_op_array
+                    .vars
+                    .iter()
+                    .map(|v| {
+                        if let PhpValue::String(ref s) = v.value {
+                            let name = s.as_str();
+                            name.strip_prefix('$').unwrap_or(name)
+                        } else {
+                            ""
+                        }
+                    })
+                    .collect();
+                let variadic_param = func_op_array.variadic_param.clone();
                 let ref_params = func_op_array.ref_params.clone();
 
                 // Generator function: return a Generator object instead of executing.
@@ -1027,7 +1053,9 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
                     let frame_idx = execute_data.fiber_frames.len();
                     // Save the generator's op_array and initial state in a FiberFrame
                     let gen_frame = super::execute_data::FiberFrame {
-                        op_array: func_op_array,
+                        // `Arc` clone — the frame keeps the op array alive
+                        // while `param_names` still borrows from it.
+                        op_array: func_op_array.clone(),
                         current_op: 0,
                         temp_vars: Vec::new(),
                         symbol_table: None,
@@ -1071,7 +1099,7 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
                             PhpValue::String(Box::new(crate::engine::string::string_init(
                                 &param_names
                                     .iter()
-                                    .map(|n| n.as_str())
+                                    .map(|n| n.to_string())
                                     .collect::<Vec<_>>()
                                     .join(","),
                                 false,
@@ -1140,7 +1168,7 @@ pub fn execute_do_fcall(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
                     &param_names,
                     &args,
                     &arg_names,
-                    &variadic_param,
+                    variadic_param.as_deref(),
                     &ref_params,
                     &arg_by_ref,
                     &func_op_array.param_defaults,
@@ -1404,7 +1432,8 @@ pub fn execute_include(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRe
             let saved_magic_dir = execute_data.constants.get("__DIR__").map(clone_val);
             let saved_magic_file = execute_data.constants.get("__FILE__").map(clone_val);
             let saved_try_depth = execute_data.try_stack.len();
-            let result = super::execute::execute_ex(execute_data, &included_op_array);
+            let result =
+                super::execute::execute_ex(execute_data, &std::sync::Arc::new(included_op_array));
             execute_data.op_array = saved_op_array;
             execute_data.current_op = saved_current_op;
             execute_data.current_script_dir = saved_script_dir;
@@ -1596,30 +1625,46 @@ pub fn execute_add_array_element(
     {
         let arr_slot = slot_idx as usize;
         let value = resolve_operand(&op.op2, execute_data);
-        let mut arr_zval = execute_data.get_temp(arr_slot);
-        if let PhpValue::Array(ref mut arr) = arr_zval.value {
-            if op.extended_value != 0 {
-                let key = resolve_operand(&op.result, execute_data);
-                let key_str = crate::engine::operators::zval_get_string(&key);
-                let key_zs = Box::new(crate::engine::string::string_init(key_str.as_str(), false));
-                let _ = crate::engine::hash::hash_add_or_update(arr, Some(&*key_zs), 0, value, 0);
-            } else {
-                let next_idx = arr.n_num_used as u64;
-                let _ = crate::engine::hash::hash_add_or_update(arr, None, next_idx, value, 0);
+        // Resolve the key before borrowing the slot mutably.
+        let keyed = if op.extended_value != 0 {
+            let key = resolve_operand(&op.result, execute_data);
+            let key_str = crate::engine::operators::zval_get_string(&key);
+            Some(Box::new(crate::engine::string::string_init(
+                key_str.as_str(),
+                false,
+            )))
+        } else {
+            None
+        };
+        // Append straight into the temp slot: copying the array out and
+        // back would make building a list O(n²).
+        if let Some(slot) = execute_data.temp_vars.get_mut(arr_slot)
+            && let PhpValue::Array(ref mut arr) = slot.value
+        {
+            match keyed {
+                Some(key_zs) => {
+                    let _ = crate::engine::hash::hash_add_or_update(arr, Some(&*key_zs), 0, value, 0);
+                }
+                None => {
+                    let next_idx = arr.n_num_used as u64;
+                    let _ = crate::engine::hash::hash_add_or_update(arr, None, next_idx, value, 0);
+                }
             }
         }
-        execute_data.set_temp(arr_slot, arr_zval);
     }
     Ok(ExecResult::Continue)
 }
 
 #[inline]
 pub fn execute_fetch_dim(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecResult, String> {
-    let arr_val = resolve_operand(&op.op1, execute_data);
     let idx_val = resolve_operand(&op.op2, execute_data);
     // Missing keys read as null (PHP emits a notice but continues)
     let missing = || Val::new(PhpValue::Long(0), PhpType::Null);
-    let result_val = if let PhpValue::Array(ref arr) = arr_val.value {
+    let result_val = if let Some(arr) = execute_data.scope_value_ref(&op.op1)
+        && let PhpValue::Array(arr) = &arr.value
+    {
+        // Read the element straight out of the scope slot: copying the
+        // container array out first would make every read O(n).
         match &idx_val.value {
             PhpValue::Long(i) => crate::engine::hash::hash_index_find(arr, *i as u64)
                 .map(clone_val)
@@ -1634,20 +1679,23 @@ pub fn execute_fetch_dim(op: &Op, execute_data: &mut ExecuteData) -> Result<Exec
                 .unwrap_or_else(missing),
             _ => missing(),
         }
-    } else if let PhpValue::Object(ref obj) = arr_val.value {
-        // SimpleXMLElement attribute access: $xml["attr"] → @attr property
-        if obj.class_name == "SimpleXMLElement" {
-            let key = crate::engine::operators::zval_get_string(&idx_val);
-            let attr_key = format!("@{}", key.as_str());
-            obj.properties
-                .get(&attr_key)
-                .map(clone_val)
-                .unwrap_or_else(missing)
+    } else {
+        let arr_val = resolve_operand(&op.op1, execute_data);
+        if let PhpValue::Object(ref obj) = arr_val.value {
+            // SimpleXMLElement attribute access: $xml["attr"] → @attr property
+            if obj.class_name == "SimpleXMLElement" {
+                let key = crate::engine::operators::zval_get_string(&idx_val);
+                let attr_key = format!("@{}", key.as_str());
+                obj.properties
+                    .get(&attr_key)
+                    .map(clone_val)
+                    .unwrap_or_else(missing)
+            } else {
+                missing()
+            }
         } else {
             missing()
         }
-    } else {
-        missing()
     };
     if let Some(slot) = result_slot(op) {
         execute_data.set_temp(slot, result_val);
@@ -1681,6 +1729,16 @@ fn collect_inherited_properties(
         collect_inherited_properties(class_table, iface, out, visited);
     }
     for (prop_name, prop_val) in &ce.default_properties {
+        // Readonly properties start uninitialized (PHP 8.1): the constructor
+        // (or another in-scope write) initializes them exactly once.
+        if ce
+            .property_flags
+            .get(prop_name)
+            .map(|f| f.is_readonly)
+            .unwrap_or(false)
+        {
+            continue;
+        }
         if !out.iter().any(|(n, _)| n == prop_name) {
             out.push((prop_name.clone(), clone_val(prop_val)));
         }
@@ -1696,6 +1754,15 @@ pub fn execute_new_obj(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRe
     let mut obj = crate::engine::types::PhpObject::new(cn);
     if let Some(ce) = execute_data.class_table.get(cn) {
         for (prop_name, prop_val) in &ce.default_properties {
+            // Readonly properties start uninitialized (PHP 8.1).
+            if ce
+                .property_flags
+                .get(prop_name)
+                .map(|f| f.is_readonly)
+                .unwrap_or(false)
+            {
+                continue;
+            }
             obj.properties
                 .insert(prop_name.clone(), clone_val(prop_val));
         }
@@ -1970,17 +2037,17 @@ pub fn execute_fetch_obj_prop(
                     &params,
                     &[name_val],
                     &[None],
-                    &None,
-                    &[],
+                    None,
+                    &[] as &[bool],
                     &[false],
-                    &[],
+                    &[] as &[Option<Val>],
                 );
 
                 let mut method_op_array = OpArray::with_capacity(ops.len(), oparray_filename);
                 method_op_array.ops = ops;
                 let saved_try_depth = execute_data.try_stack.len();
                 let (_status, isset_result) =
-                    super::execute::execute_ex_returning(execute_data, &method_op_array);
+                    super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
                 execute_data.op_array = saved_op_array;
                 execute_data.current_op = saved_current_op;
                 execute_data.current_script_dir = saved_script_dir;
@@ -2079,17 +2146,17 @@ pub fn execute_fetch_obj_prop(
                     &params,
                     &[name_val],
                     &[None],
-                    &None,
-                    &[],
+                    None,
+                    &[] as &[bool],
                     &[false],
-                    &[],
+                    &[] as &[Option<Val>],
                 );
 
                 let mut method_op_array = OpArray::with_capacity(ops.len(), oparray_filename);
                 method_op_array.ops = ops;
                 let saved_try_depth = execute_data.try_stack.len();
                 let (_status, return_val) =
-                    super::execute::execute_ex_returning(execute_data, &method_op_array);
+                    super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
                 execute_data.op_array = saved_op_array;
                 execute_data.current_op = saved_current_op;
                 execute_data.current_script_dir = saved_script_dir;
@@ -2252,17 +2319,17 @@ pub fn execute_assign_obj_prop(
                 &params,
                 &[name_val, clone_val(&value)],
                 &[None, None],
-                &None,
-                &[],
+                None,
+                &[] as &[bool],
                 &[false, false],
-                &[],
+                &[] as &[Option<Val>],
             );
 
             let mut method_op_array = OpArray::with_capacity(ops.len(), oparray_filename);
             method_op_array.ops = ops;
             let saved_try_depth = execute_data.try_stack.len();
             let (_status, _return_val) =
-                super::execute::execute_ex_returning(execute_data, &method_op_array);
+                super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
             execute_data.op_array = saved_op_array;
             execute_data.current_op = saved_current_op;
             execute_data.current_script_dir = saved_script_dir;
@@ -2290,6 +2357,62 @@ pub fn execute_assign_obj_prop(
                 return Ok(er);
             }
             return Ok(ExecResult::Continue);
+        }
+    }
+
+    // Readonly enforcement (PHP 8.1): a readonly property may be initialized
+    // exactly once, and only from a class scope related to the declaring
+    // class. PHP raises a catchable Error; here it is a fatal runtime error.
+    if let Some(ref class_name) = class_name_opt
+        && let Some((declaring, flags)) = crate::engine::vm::class_hierarchy::resolve_property_flags(
+            &execute_data.class_table,
+            class_name,
+            prop_name.as_str(),
+        )
+        && flags.is_readonly
+    {
+        if has_prop {
+            return Ok(crate::engine::vm::exception_dispatch::raise_error(
+                execute_data,
+                "Error",
+                &format!(
+                    "Cannot modify readonly property {}::${}",
+                    declaring,
+                    prop_name.as_str()
+                ),
+            ));
+        }
+        let in_scope = match &execute_data.called_class {
+            Some(scope) => {
+                scope == &declaring
+                    || crate::engine::vm::class_hierarchy::is_a(
+                        &execute_data.class_table,
+                        scope,
+                        &declaring,
+                    )
+                    || crate::engine::vm::class_hierarchy::is_a(
+                        &execute_data.class_table,
+                        &declaring,
+                        scope,
+                    )
+            }
+            None => false,
+        };
+        if !in_scope {
+            let scope_desc = match &execute_data.called_class {
+                Some(scope) => format!("scope {}", scope),
+                None => "global scope".to_string(),
+            };
+            return Ok(crate::engine::vm::exception_dispatch::raise_error(
+                execute_data,
+                "Error",
+                &format!(
+                    "Cannot initialize readonly property {}::${} from {}",
+                    declaring,
+                    prop_name.as_str(),
+                    scope_desc
+                ),
+            ));
         }
     }
 
@@ -2859,7 +2982,7 @@ pub fn execute_do_method_call(
                 let gen_frame = std::mem::replace(
                     &mut execute_data.fiber_frames[frame_idx],
                     super::execute_data::FiberFrame {
-                        op_array: super::opcodes::OpArray::new(String::new()),
+                        op_array: std::sync::Arc::new(super::opcodes::OpArray::new(String::new())),
                         current_op: 0,
                         temp_vars: Vec::new(),
                         symbol_table: None,
@@ -2942,7 +3065,7 @@ pub fn execute_do_method_call(
                         &param_names,
                         &init_args,
                         &init_arg_names,
-                        &variadic_opt,
+                        variadic_opt.as_deref(),
                         &ref_params,
                         &init_arg_by_ref,
                         &[],
@@ -2980,7 +3103,7 @@ pub fn execute_do_method_call(
                 let gen_op_array = execute_data
                     .op_array
                     .take()
-                    .unwrap_or_else(|| super::opcodes::OpArray::new(String::new()));
+                    .unwrap_or_else(|| std::sync::Arc::new(super::opcodes::OpArray::new(String::new())));
                 let gen_current_op = execute_data.current_op;
                 let gen_temps = std::mem::take(&mut execute_data.temp_vars);
                 let gen_symbol_table = execute_data.symbol_table.take();
@@ -3238,41 +3361,30 @@ pub fn execute_do_method_call(
                 if mn == "start" {
                     // Set up the callable for the first time
                     let cb_name = crate::engine::vm::callable::callable_name(&callable);
-                    let func_data: Option<(Vec<String>, Option<String>, super::opcodes::OpArray)> =
-                        execute_data.function_table.as_ref()
-                            .and_then(|ft| ft.downcast_ref::<crate::engine::compile::function_table::FunctionTable>())
+                    // Reach the function table through a cheap `Arc` clone so
+                    // the compiled op array can be reused instead of copied.
+                    // Scoped so the table handle is released before the
+                    // fiber body runs (an `include` inside it merges into
+                    // the table and needs unique ownership).
+                    let func_op_array: Option<std::sync::Arc<super::opcodes::OpArray>> = {
+                        let function_table = execute_data.function_table.clone();
+                        function_table
+                            .as_deref()
+                            .and_then(|ft| {
+                                ft.downcast_ref::<crate::engine::compile::function_table::FunctionTable>()
+                            })
                             .and_then(|ft| cb_name.as_deref().and_then(|n| ft.lookup_function(n)))
-                            .map(|func_op_array| {
-                                let param_names: Vec<String> = func_op_array.vars.iter()
-                                    .map(|v| match &v.value {
-                                        PhpValue::String(s) => s.as_str().strip_prefix('$').unwrap_or(s.as_str()).to_string(),
-                                        _ => String::new(),
-                                    })
-                                    .collect();
-                                let variadic = func_op_array.variadic_param.clone();
-                                let mut cloned = super::opcodes::OpArray::with_capacity(
-                                    func_op_array.ops.len(),
-                                    func_op_array.filename.clone().unwrap_or_default(),
-                                );
-                                cloned.function_name = func_op_array.function_name.clone();
-                                cloned.ref_params = func_op_array.ref_params.clone();
-                                cloned.variadic_param = func_op_array.variadic_param.clone();
-                                cloned.param_defaults = func_op_array
-                                    .param_defaults
-                                    .iter()
-                                    .map(|d| d.as_ref().map(clone_val))
-                                    .collect();
-                                cloned.is_generator = func_op_array.is_generator;
-                                for op in &func_op_array.ops {
-                                    cloned.add_op(super::opcodes::Op::new(
-                                        op.opcode, clone_val(&op.op1), clone_val(&op.op2),
-                                        clone_val(&op.result), op.extended_value,
-                                    ));
-                                }
-                                (param_names, variadic, cloned)
-                            });
+                            .cloned()
+                    };
 
-                    if let Some((param_names, variadic_param, func_op_array)) = func_data {
+                    if let Some(func_op_array) = func_op_array {
+                        let param_names: Vec<&str> = func_op_array.vars.iter()
+                            .map(|v| match &v.value {
+                                PhpValue::String(s) => s.as_str().strip_prefix('$').unwrap_or(s.as_str()),
+                                _ => "",
+                            })
+                            .collect();
+                        let variadic_param = func_op_array.variadic_param.clone();
                         execute_data.ref_caller_scope = saved_symbol_table.take();
                         execute_data.symbol_table = Some(crate::engine::types::PhpArray::new());
                         let arg_names: Vec<Option<String>> = vec![None; args.len()];
@@ -3284,7 +3396,7 @@ pub fn execute_do_method_call(
                             &param_names,
                             &args,
                             &arg_names,
-                            &variadic_param,
+                            variadic_param.as_deref(),
                             &ref_params,
                             &arg_by_ref,
                             &param_defaults,
@@ -3296,7 +3408,9 @@ pub fn execute_do_method_call(
                             // Note: ref_caller_scope, global_imports, and ref_param_bindings
                             // belong to the CALLER, not the fiber — don't save them.
                             let frame = crate::engine::vm::execute_data::FiberFrame {
-                                op_array: execute_data.op_array.take().unwrap_or(func_op_array),
+                                // The fiber's own op array — `execute_ex_returning`
+                                // no longer installs a copy in `execute_data`.
+                                op_array: func_op_array,
                                 current_op: execute_data.current_op,
                                 temp_vars: std::mem::take(&mut execute_data.temp_vars),
                                 symbol_table: execute_data.symbol_table.take(),
@@ -3369,7 +3483,7 @@ pub fn execute_do_method_call(
                     } else {
                         // Take ownership of the frame (no Clone needed)
                         let empty_frame = crate::engine::vm::execute_data::FiberFrame {
-                            op_array: super::opcodes::OpArray::with_capacity(0, String::new()),
+                            op_array: std::sync::Arc::new(super::opcodes::OpArray::with_capacity(0, String::new())),
                             current_op: 0,
                             temp_vars: Vec::new(),
                             symbol_table: None,
@@ -3438,7 +3552,7 @@ pub fn execute_do_method_call(
                         let op_array_for_exec = execute_data
                             .op_array
                             .take()
-                            .unwrap_or(super::opcodes::OpArray::with_capacity(0, String::new()));
+                            .unwrap_or_else(|| std::sync::Arc::new(super::opcodes::OpArray::with_capacity(0, String::new())));
 
                         if execute_data.fiber_suspend_requested.is_some() {
                             // Suspended again: save the updated frame
@@ -3472,9 +3586,11 @@ pub fn execute_do_method_call(
                             // Terminated: capture return value, free the frame
                             execute_data.fiber_frames[idx] =
                                 crate::engine::vm::execute_data::FiberFrame {
-                                    op_array: super::opcodes::OpArray::with_capacity(
-                                        0,
-                                        String::new(),
+                                    op_array: std::sync::Arc::new(
+                                        super::opcodes::OpArray::with_capacity(
+                                            0,
+                                            String::new(),
+                                        ),
                                     ),
                                     current_op: 0,
                                     temp_vars: Vec::new(),
@@ -3851,12 +3967,7 @@ pub fn execute_do_method_call(
                         let _ = crate::engine::hash::hash_del(arr, &key);
                     } else {
                         let k = crate::engine::operators::zval_get_long(kv) as u64;
-                        if let Some(pos) =
-                            arr.ar_data.iter().position(|b| b.h == k && b.key.is_none())
-                        {
-                            arr.ar_data.remove(pos);
-                            arr.n_num_of_elements -= 1;
-                        }
+                        let _ = crate::engine::hash::hash_del_index(arr, k);
                     }
                 }
                 if is_temp_ref(&op.op2) {
@@ -3936,10 +4047,11 @@ pub fn execute_do_method_call(
                     && let PhpValue::Array(ref mut arr) = storage.value
                 {
                     if !arr.ar_data.is_empty() {
+                        let last = arr.ar_data.len() - 1;
                         if mn == "pop" {
-                            arr.ar_data.pop();
+                            crate::engine::hash::hash_remove_at(arr, last);
                         } else {
-                            arr.ar_data.remove(0);
+                            crate::engine::hash::hash_remove_at(arr, 0);
                         }
                     }
                     o.properties.insert("__storage".to_string(), storage);
@@ -4371,7 +4483,7 @@ pub fn execute_do_method_call(
                     && let PhpValue::Array(ref mut arr) = storage.value
                     && !arr.ar_data.is_empty()
                 {
-                    arr.ar_data.remove(0);
+                    crate::engine::hash::hash_remove_at(arr, 0);
                 }
                 if let PhpValue::Object(ref mut o) = updated.value {
                     o.properties.insert("__storage".to_string(), storage);
@@ -5821,7 +5933,7 @@ pub fn execute_do_method_call(
                 &params,
                 &args,
                 &arg_names,
-                &variadic,
+                variadic.as_deref(),
                 &ref_params,
                 &arg_by_ref,
                 &info.param_defaults,
@@ -5832,7 +5944,7 @@ pub fn execute_do_method_call(
             method_op_array.ops = ops;
             let saved_try_depth = execute_data.try_stack.len();
             let (_status, return_val) =
-                super::execute::execute_ex_returning(execute_data, &method_op_array);
+                super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
             execute_data.op_array = saved_op_array;
             execute_data.current_op = saved_current_op;
             execute_data.current_script_dir = saved_script_dir;
@@ -5949,14 +6061,13 @@ pub fn execute_do_method_call(
             );
             let mut arr = crate::engine::types::PhpArray::new();
             for (i, arg) in args.iter().enumerate() {
-                let bucket = crate::engine::types::Bucket {
-                    val: clone_val(arg),
-                    h: i as u64,
-                    key: None,
-                };
-                arr.ar_data.push(bucket);
-                arr.n_num_used += 1;
-                arr.n_num_of_elements += 1;
+                let _ = crate::engine::hash::hash_add_or_update(
+                    &mut arr,
+                    None,
+                    i as u64,
+                    clone_val(arg),
+                    0,
+                );
             }
             arr.n_next_free_element = args.len() as i64;
             let args_val = Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array);
@@ -5965,17 +6076,17 @@ pub fn execute_do_method_call(
                 &params,
                 &[name_val, args_val],
                 &[None, None],
-                &None,
-                &[],
+                None,
+                &[] as &[bool],
                 &[false, false],
-                &[],
+                &[] as &[Option<Val>],
             );
 
             let mut method_op_array = OpArray::with_capacity(ops.len(), oparray_filename);
             method_op_array.ops = ops;
             let saved_try_depth = execute_data.try_stack.len();
             let (_status, return_val) =
-                super::execute::execute_ex_returning(execute_data, &method_op_array);
+                super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
             execute_data.op_array = saved_op_array;
             execute_data.current_op = saved_current_op;
             execute_data.current_script_dir = saved_script_dir;
@@ -6215,7 +6326,7 @@ pub fn execute_do_static_call(
             &params,
             &args,
             &arg_names,
-            &variadic,
+            variadic.as_deref(),
             &ref_params,
             &arg_by_ref,
             &info.param_defaults,
@@ -6225,7 +6336,7 @@ pub fn execute_do_static_call(
         method_op_array.ops = ops;
         let saved_try_depth = execute_data.try_stack.len();
         let (_status, return_val) =
-            super::execute::execute_ex_returning(execute_data, &method_op_array);
+            super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
         execute_data.op_array = saved_op_array;
         execute_data.current_op = saved_current_op;
         execute_data.current_script_dir = saved_script_dir;
@@ -6321,7 +6432,7 @@ pub fn execute_do_static_call(
         let mut method_op_array = OpArray::with_capacity(ops.len(), file_label);
         method_op_array.ops = ops;
         let (_status, return_val) =
-            super::execute::execute_ex_returning(execute_data, &method_op_array);
+            super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
         execute_data.op_array = saved_op_array;
         execute_data.current_op = saved_current_op;
         execute_data.current_script_dir = saved_script_dir;
@@ -6511,17 +6622,17 @@ pub fn execute_unset_obj_prop(
                     &params,
                     &[name_val],
                     &[None],
-                    &None,
-                    &[],
+                    None,
+                    &[] as &[bool],
                     &[false],
-                    &[],
+                    &[] as &[Option<Val>],
                 );
 
                 let mut method_op_array = OpArray::with_capacity(ops.len(), file_label);
                 method_op_array.ops = ops;
                 let saved_try_depth = execute_data.try_stack.len();
                 let (_status, _result) =
-                    super::execute::execute_ex_returning(execute_data, &method_op_array);
+                    super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
                 execute_data.op_array = saved_op_array;
                 execute_data.current_op = saved_current_op;
                 execute_data.current_script_dir = saved_script_dir;
@@ -6557,12 +6668,16 @@ pub fn execute_unset_obj_prop(
 
 /// Bind call arguments to parameters, supporting named args, variadic, and by-ref params
 #[inline]
-pub(crate) fn bind_call_args(
+///
+/// `param_names` is generic over `AsRef<str>` so callers can pass either
+/// owned `String`s or `&str` slices borrowed from the compiled op array —
+/// the latter avoids allocating a `String` per parameter on every call.
+pub(crate) fn bind_call_args<S: AsRef<str>>(
     execute_data: &mut ExecuteData,
-    param_names: &[String],
+    param_names: &[S],
     args: &[Val],
     arg_names: &[Option<String>],
-    variadic_param: &Option<String>,
+    variadic_param: Option<&str>,
     ref_params: &[bool],
     arg_by_ref: &[bool],
     param_defaults: &[Option<Val>],
@@ -6597,10 +6712,10 @@ pub(crate) fn bind_call_args(
         if let Some(name) = name_opt
             && let Some(pos) = param_names[..regular_count]
                 .iter()
-                .position(|p| p.strip_prefix('$').unwrap_or(p) == name.as_str())
+                .position(|p| p.as_ref().strip_prefix('$').unwrap_or(p.as_ref()) == name.as_str())
             && let Some(arg) = args.get(i)
         {
-            let p = &param_names[pos];
+            let p = param_names[pos].as_ref();
             let clean = p.strip_prefix('$').unwrap_or(p);
             bind_one(execute_data, pos, clean, arg, i);
             bound[pos] = true;
@@ -6617,7 +6732,7 @@ pub(crate) fn bind_call_args(
             if param_idx < regular_count
                 && let Some(arg) = args.get(i)
             {
-                let p = &param_names[param_idx];
+                let p = param_names[param_idx].as_ref();
                 let clean = p.strip_prefix('$').unwrap_or(p);
                 bind_one(execute_data, param_idx, clean, arg, i);
                 bound[param_idx] = true;
@@ -6635,7 +6750,7 @@ pub(crate) fn bind_call_args(
                 // Named arg is extra if not matched to a regular param
                 param_names[..regular_count]
                     .iter()
-                    .position(|p| p.strip_prefix('$').unwrap_or(p) == name.as_str())
+                    .position(|p| p.as_ref().strip_prefix('$').unwrap_or(p.as_ref()) == name.as_str())
                     .is_none()
             } else {
                 // Positional arg is extra if beyond regular_count
@@ -6662,6 +6777,7 @@ pub(crate) fn bind_call_args(
             continue;
         }
         if let Some(Some(default)) = param_defaults.get(pos) {
+            let name = name.as_ref();
             let clean = name.strip_prefix('$').unwrap_or(name);
             execute_data.set_var(clean, clone_val(default));
         }

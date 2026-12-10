@@ -92,7 +92,12 @@ pub enum ExecResult {
 /// Execution context for PHP scripts
 #[derive(Debug)]
 pub struct ExecuteData {
-    pub op_array: Option<super::opcodes::OpArray>,
+    /// The op array of the frame currently executing.
+    ///
+    /// Shared (`Arc`) so installing it into a frame is a refcount bump
+    /// rather than a deep copy of every opcode operand — the exception
+    /// dispatcher needs it to locate `catch`/`finally` handlers.
+    pub op_array: Option<std::sync::Arc<super::opcodes::OpArray>>,
     pub current_op: usize,
     pub symbol_table: Option<crate::engine::types::PhpArray>,
     pub function_table: Option<std::sync::Arc<dyn std::any::Any + Send + Sync>>,
@@ -163,7 +168,7 @@ pub struct ExecuteData {
 /// execution from the point of suspension.
 #[derive(Debug)]
 pub struct FiberFrame {
-    pub op_array: super::opcodes::OpArray,
+    pub op_array: std::sync::Arc<super::opcodes::OpArray>,
     pub current_op: usize,
     pub temp_vars: Vec<Val>,
     pub symbol_table: Option<crate::engine::types::PhpArray>,
@@ -256,28 +261,31 @@ impl ExecuteData {
     /// Look up a variable by name in the symbol table
     pub fn get_var(&self, name: &str) -> Val {
         if let Some(caller_var) = self.ref_param_bindings.get(name) {
-            if let Some(ref scope) = self.ref_caller_scope {
-                let key = crate::engine::string::string_init(caller_var, false);
-                if let Some(val) = crate::engine::hash::hash_find(scope, &key) {
-                    return clone_val(val);
-                }
+            if let Some(val) = self
+                .ref_caller_scope
+                .as_ref()
+                .and_then(|scope| crate::engine::hash::hash_find_str(scope, caller_var))
+            {
+                return clone_val(val);
             }
             return Val::new(PhpValue::Long(0), PhpType::Null);
         }
         if self.global_imports.contains(name) {
-            if let Some(ref global) = self.global_script_table {
-                let key = crate::engine::string::string_init(name, false);
-                if let Some(val) = crate::engine::hash::hash_find(global, &key) {
-                    return clone_val(val);
-                }
+            if let Some(val) = self
+                .global_script_table
+                .as_ref()
+                .and_then(|global| crate::engine::hash::hash_find_str(global, name))
+            {
+                return clone_val(val);
             }
             return Val::new(PhpValue::Long(0), PhpType::Null);
         }
-        if let Some(ref st) = self.symbol_table {
-            let key = crate::engine::string::string_init(name, false);
-            if let Some(val) = crate::engine::hash::hash_find(st, &key) {
-                return clone_val(val);
-            }
+        if let Some(val) = self
+            .symbol_table
+            .as_ref()
+            .and_then(|st| crate::engine::hash::hash_find_str(st, name))
+        {
+            return clone_val(val);
         }
         Val::new(PhpValue::Long(0), PhpType::Null)
     }
@@ -394,5 +402,76 @@ impl ExecuteData {
             let key = crate::engine::string::string_init(name, false);
             let _ = crate::engine::hash::hash_del(st, &key);
         }
+    }
+
+    /// Mutable access to the value bound to a variable name in the current
+    /// scope.
+    ///
+    /// Mirrors [`ExecuteData::get_var`]`'s scope resolution: by-reference
+    /// parameters resolve to the caller's scope, `global` imports to the
+    /// script-global table, everything else to the local symbol table.
+    ///
+    /// Returns `None` when the variable does not exist.
+    pub fn var_value_mut(&mut self, name: &str) -> Option<&mut Val> {
+        if let Some(caller_var) = self.ref_param_bindings.get(name).cloned() {
+            let scope = self.ref_caller_scope.as_mut()?;
+            return crate::engine::hash::hash_find_str_mut(scope, &caller_var);
+        }
+        if self.global_imports.contains(name) {
+            let global = self.global_script_table.as_mut()?;
+            return crate::engine::hash::hash_find_str_mut(global, name);
+        }
+        let st = self.symbol_table.as_mut()?;
+        crate::engine::hash::hash_find_str_mut(st, name)
+    }
+
+    /// Borrow the value stored in the scope slot designated by `operand`.
+    ///
+    /// `operand` is a temp-var reference, a variable reference, or — as
+    /// `AssignDim` encodes it — a plain string holding the container
+    /// variable's name. Returns `None` when the operand does not name a
+    /// scope slot.
+    ///
+    /// Handlers use this to read or update a container **in place**: going
+    /// through [`resolve_operand`] copies the whole array, which turns
+    /// `for (...) { $a[$k] = $v; }` into O(n²).
+    pub fn scope_value_mut(&mut self, operand: &Val) -> Option<&mut Val> {
+        if is_temp_ref(operand)
+            && let PhpValue::Long(idx) = &operand.value
+        {
+            return self.temp_vars.get_mut(*idx as usize);
+        }
+        if let PhpValue::String(name) = &operand.value {
+            let n = name.as_str();
+            let clean = n.strip_prefix('$').unwrap_or(n).to_string();
+            return self.var_value_mut(&clean);
+        }
+        None
+    }
+
+    /// Read-only variant of [`ExecuteData::scope_value_mut`].
+    pub fn scope_value_ref(&self, operand: &Val) -> Option<&Val> {
+        if is_temp_ref(operand)
+            && let PhpValue::Long(idx) = &operand.value
+        {
+            return self.temp_vars.get(*idx as usize);
+        }
+        if is_var_ref(operand)
+            && let PhpValue::String(name) = &operand.value
+        {
+            let n = name.as_str();
+            let clean = n.strip_prefix('$').unwrap_or(n);
+            if let Some(caller_var) = self.ref_param_bindings.get(clean) {
+                let scope = self.ref_caller_scope.as_ref()?;
+                return crate::engine::hash::hash_find_str(scope, caller_var);
+            }
+            if self.global_imports.contains(clean) {
+                let global = self.global_script_table.as_ref()?;
+                return crate::engine::hash::hash_find_str(global, clean);
+            }
+            let st = self.symbol_table.as_ref()?;
+            return crate::engine::hash::hash_find_str(st, clean);
+        }
+        None
     }
 }

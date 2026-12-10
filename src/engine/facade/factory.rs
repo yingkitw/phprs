@@ -90,26 +90,30 @@ impl ValFactory for StdValFactory {
             PhpValue::Long(l) => Val::new(PhpValue::Long(*l), source.get_type()),
             PhpValue::Double(d) => Val::new(PhpValue::Double(*d), source.get_type()),
             PhpValue::String(s) => {
-                let str_copy = string_init(s.as_str(), false);
-                Val::new(PhpValue::String(Box::new(str_copy)), source.get_type())
+                // PHP strings are immutable, so a copy shares the byte
+                // buffer (refcount bump) instead of memcpy-ing it.
+                Val::new(PhpValue::String(s.clone()), source.get_type())
             }
             PhpValue::Array(arr) => {
-                // Deep copy of array
+                // Deep copy of array. The buckets are appended directly
+                // (one O(n) pass) instead of going through
+                // `hash_add_or_update`, and the hash index is rebuilt once at
+                // the end — copying an array is a hot operation.
                 let mut new_arr = crate::engine::types::PhpArray::new();
+                new_arr.ar_data.reserve(arr.ar_data.len());
                 for bucket in &arr.ar_data {
-                    let cloned_val = Self::clone_val(&bucket.val);
-                    let cloned_key = bucket
-                        .key
-                        .as_ref()
-                        .map(|k| Box::new(string_init(k.as_str(), false)));
                     new_arr.ar_data.push(crate::engine::types::Bucket {
-                        val: cloned_val,
+                        val: Self::clone_val(&bucket.val),
                         h: bucket.h,
-                        key: cloned_key,
+                        key: bucket
+                            .key
+                            .as_ref()
+                            .map(|k| Box::new(string_init(k.as_str(), false))),
                     });
-                    new_arr.n_num_used += 1;
-                    new_arr.n_num_of_elements += 1;
                 }
+                new_arr.n_num_used = new_arr.ar_data.len() as u32;
+                new_arr.n_num_of_elements = new_arr.n_num_used;
+                crate::engine::hash::hash_rebuild_index(&mut new_arr);
                 Val::new(PhpValue::Array(Box::new(new_arr)), source.get_type())
             }
             PhpValue::Object(obj) => {

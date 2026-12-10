@@ -198,7 +198,7 @@ impl BenchmarkSuite {
                 .call_args
                 .push(Val::new(PhpValue::Long((i + 1) as i64), PhpType::Long));
 
-            let _result = execute_ex(&mut execute_data, &op_array);
+            let _result = execute_ex(&mut execute_data, &std::sync::Arc::new(op_array.clone()));
         }
 
         let elapsed = start.elapsed();

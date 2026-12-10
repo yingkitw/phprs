@@ -277,10 +277,17 @@ pub fn increment_execution_counter(function_name: &str) -> bool {
     if should_track_for_jit(function_name) {
         let jit = get_jit_compiler();
         let mut jit = jit.write().unwrap();
-        let counter = jit.get_counter(function_name);
+        // Look up without allocating: `entry(name.to_string())` allocated a
+        // fresh `String` on every single call.
+        let counter = match jit.execution_counters.get_mut(function_name) {
+            Some(counter) => counter,
+            None => jit
+                .execution_counters
+                .entry(function_name.to_string())
+                .or_default(),
+        };
         let count = counter.increment();
-        let should_compile =
-            count >= JIT_THRESHOLD && !counter.jit_compiled.load(Ordering::Relaxed);
+        let should_compile = count >= JIT_THRESHOLD && !counter.jit_compiled.load(Ordering::Relaxed);
         drop(jit); // Explicitly release the write lock to prevent deadlock
         should_compile
     } else {

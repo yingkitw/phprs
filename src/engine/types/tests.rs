@@ -2,6 +2,7 @@
 
 use crate::engine::string::string_init;
 use crate::engine::types::*;
+use crate::engine::vm::opcodes::Op;
 
 #[test]
 fn test_zval_new() {
@@ -81,4 +82,20 @@ fn test_php_type_values() {
     assert_eq!(PhpType::Double as u8, 5);
     assert_eq!(PhpType::String as u8, 6);
     assert_eq!(PhpType::Array as u8, 7);
+}
+
+/// Lock in the value-representation footprint.
+///
+/// `Val` is embedded 3× in every `Op` and 1× in every hash bucket, so its
+/// size multiplies across the whole op stream. These bounds are regression
+/// guards: if a field is added back to `Val`/`Op`/`Bucket`, this test fails
+/// and the footprint regression is caught at build time rather than in
+/// production. See MEMORY.md §"Value representation footprint".
+#[test]
+fn test_value_representation_footprint() {
+    use std::mem::size_of;
+
+    assert_eq!(size_of::<Val>(), 24, "Val grew past its 24-byte budget");
+    assert_eq!(size_of::<Op>(), 80, "Op grew past its 80-byte budget");
+    assert_eq!(size_of::<Bucket>(), 40, "Bucket grew past its 40-byte budget");
 }

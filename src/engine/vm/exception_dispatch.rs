@@ -261,6 +261,47 @@ pub fn dispatch_exception(execute_data: &mut ExecuteData, thrown_class: &str) ->
     ExceptionOutcome::Uncaught
 }
 
+/// Raise a built-in `Error`-family exception from inside the VM (e.g. readonly
+/// property violations, which PHP surfaces as catchable `Error` objects).
+/// Mirrors `execute_throw`: the exception is dispatched against the current
+/// frame's try stack — caught locally, deferred to a finally body, or unwound
+/// with `pending_exception` set so the caller's `propagate_after_call`
+/// re-dispatches it in the outer frame.
+pub fn raise_error(
+    execute_data: &mut ExecuteData,
+    class: &str,
+    message: &str,
+) -> super::execute_data::ExecResult {
+    use crate::engine::types::{PhpObject, PhpType, PhpValue, Val};
+
+    let mut obj = PhpObject::new(class);
+    obj.properties.insert(
+        "message".to_string(),
+        Val::new(
+            PhpValue::String(Box::new(crate::engine::string::string_init(message, false))),
+            PhpType::String,
+        ),
+    );
+    obj.properties.insert(
+        "code".to_string(),
+        Val::new(PhpValue::Long(0), PhpType::Long),
+    );
+    let thrown = Val::new(PhpValue::Object(Box::new(obj)), PhpType::Object);
+
+    execute_data.pending_exception = Some(super::execute_data::clone_val(&thrown));
+    match dispatch_exception(execute_data, class) {
+        ExceptionOutcome::Caught { body_start, var } => {
+            execute_data.pending_exception = None;
+            execute_data.set_var(&var, thrown);
+            super::execute_data::ExecResult::Jump(body_start)
+        }
+        ExceptionOutcome::FinallyRun { body_start } => {
+            super::execute_data::ExecResult::Jump(body_start)
+        }
+        ExceptionOutcome::Uncaught => super::execute_data::ExecResult::Return(thrown),
+    }
+}
+
 /// Convenience: true if a value looks like an exception object.
 pub fn is_throwable_object(val: &Val) -> bool {
     matches!(&val.value, PhpValue::Object(_)) && val.get_type() == PhpType::Object

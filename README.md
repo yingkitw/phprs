@@ -90,6 +90,8 @@ Rust is a **good host language** for a VM: LLVM, predictable allocation patterns
 
 If you want the engineering direction (dispatch, JIT ideas, etc.), see [PERFORMANCE.md](PERFORMANCE.md). Treat it as **design notes**, not a audited benchmark report, until we link reproducible methodology and results.
 
+The engine does ship a **reproducible internal benchmark harness** — `bench/run.py` (one binary) and `bench/compare.py` (interleaved A/B between two builds), measured as child-process CPU time so the numbers stay meaningful on a loaded host. It measures **phprs against phprs** only; see [PERFORMANCE.md → Measured results](PERFORMANCE.md#measured-results) for the recorded numbers and the exact commands.
+
 ### 🔒 **Thread Safety - Fearless Concurrency**
 **Traditional PHP Limitations:**
 - ❌ No true multi-threading support
@@ -455,8 +457,11 @@ cargo run -p phprs-cli -- run examples/wordpress/index.php
 
 **Inside the project today (high level):**
 - Opcode execution via a **direct dispatch table** (see VM sources).
+- PHP arrays are **ordered hash tables** with O(1) lookup (Zend-style `ar_data` + side index), and container writes happen **in place** instead of copying the array out of scope and back.
+- Compact values: `Val` 24 B, `Op` 80 B, `Bucket` 40 B; string bytes are shared (`Arc<[u8]>`), so value copies are O(1).
+- Compiled op arrays are shared (`Arc<OpArray>`), so entering a call frame does not copy the op stream.
 - **JIT-related** code paths and optimizer scaffolding — completeness varies; read `src/engine/jit.rs` and tests.
-- [PERFORMANCE.md](PERFORMANCE.md) discusses **intent and architecture**; when we have reproducible benchmarks, they should live next to methodology (machine, OS, PHP build flags, phprs commit).
+- [PERFORMANCE.md](PERFORMANCE.md) holds the methodology and the recorded **phprs-vs-phprs** numbers; the reproducible harness lives in `bench/`.
 
 If you need predictable numbers for a decision, **measure your own scripts** on both runtimes or open an issue asking for a benchmark harness — we welcome contributions there.
 

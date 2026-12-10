@@ -7,6 +7,7 @@
 mod tests;
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 /// Result code for operations
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,11 +205,17 @@ impl PartialEq for PhpValue {
 ///
 /// This is the fundamental type that represents any PHP value.
 /// It contains the value itself and type information.
+///
+/// Footprint note (2026-12-10): the former `u2: ValU2` payload (10 × `u32`
+/// = 40 bytes) was **never read or written anywhere outside this module**,
+/// so every `Val` carried 40 bytes of dead weight. `Val` is embedded three
+/// times in every `Op` and once in every hash bucket, so removing it shrank
+/// `Val` 64 → 24 bytes, `Bucket` 80 → 40 bytes and `Op` 200 → 80 bytes.
+/// See MEMORY.md §"Value representation footprint".
 #[derive(Debug)]
 pub struct Val {
     pub value: PhpValue,
     pub type_info: u32,
-    pub u2: ValU2,
 }
 
 impl Clone for Val {
@@ -219,10 +226,10 @@ impl Clone for Val {
                 PhpValue::Double(d) => PhpValue::Double(*d),
                 PhpValue::Bool(b) => PhpValue::Bool(*b),
                 PhpValue::String(s) => PhpValue::String(s.clone()),
-                PhpValue::Array(_a) => {
-                    // For arrays, we need to implement proper cloning
-                    // For now, just create a new empty array
-                    PhpValue::Array(Box::default())
+                PhpValue::Array(a) => {
+                    // Deep copy — the previous implementation produced an
+                    // *empty* array, silently dropping every element.
+                    PhpValue::Array(a.clone())
                 }
                 PhpValue::Object(_o) => {
                     // For objects, create a new stdClass
@@ -249,19 +256,33 @@ impl Clone for Val {
                 PhpValue::Function(f) => PhpValue::Function(*f),
             },
             type_info: self.type_info,
-            u2: ValU2 {
-                next: self.u2.next,
-                cache_slot: self.u2.cache_slot,
-                opline_num: self.u2.opline_num,
-                lineno: self.u2.lineno,
-                num_args: self.u2.num_args,
-                fe_pos: self.u2.fe_pos,
-                fe_iter_idx: self.u2.fe_iter_idx,
-                guard: self.u2.guard,
-                constant_flags: self.u2.constant_flags,
-                extra: self.u2.extra,
-            },
         }
+    }
+}
+
+impl Clone for PhpArray {
+    /// Deep copy of the array: buckets are duplicated and the hash index is
+    /// rebuilt to match.
+    fn clone(&self) -> Self {
+        let mut copy = PhpArray::new();
+        copy.flags = self.flags;
+        copy.n_num_used = self.n_num_used;
+        copy.n_num_of_elements = self.n_num_of_elements;
+        copy.n_internal_pointer = self.n_internal_pointer;
+        copy.n_next_free_element = self.n_next_free_element;
+        copy.ar_data.reserve(self.ar_data.len());
+        for bucket in &self.ar_data {
+            copy.ar_data.push(Bucket {
+                val: crate::engine::facade::clone_val(&bucket.val),
+                h: bucket.h,
+                key: bucket
+                    .key
+                    .as_ref()
+                    .map(|k| Box::new(PhpString::new(k.as_str(), false))),
+            });
+        }
+        crate::engine::hash::hash_rebuild_index(&mut copy);
+        copy
     }
 }
 
@@ -270,7 +291,6 @@ impl Val {
         Self {
             value,
             type_info: php_type as u32,
-            u2: ValU2::default(),
         }
     }
 
@@ -279,28 +299,19 @@ impl Val {
     }
 }
 
-/// Val u2 union - stores various auxiliary data
-#[derive(Debug, Default, Clone)]
-pub struct ValU2 {
-    pub next: u32,
-    pub cache_slot: u32,
-    pub opline_num: u32,
-    pub lineno: u32,
-    pub num_args: u32,
-    pub fe_pos: u32,
-    pub fe_iter_idx: u32,
-    pub guard: u32,
-    pub constant_flags: u32,
-    pub extra: u32,
-}
-
 /// PHP String - reference counted string type
+///
+/// The byte buffer is shared (`Arc<[u8]>`) rather than owned: PHP strings
+/// are immutable once created, so cloning one is a refcount bump instead
+/// of a `memcpy`. That makes every value copy in the engine — opcode
+/// operands, temp slots, array elements — O(1) for strings instead of
+/// O(len).
 #[derive(Debug, Clone)]
 pub struct PhpString {
     pub gc: RefcountedH,
     pub h: u64, // hash value
     pub len: usize,
-    pub val: Vec<u8>, // null-terminated string data
+    pub val: Arc<[u8]>, // null-terminated string data (len + 1 bytes)
 }
 
 impl PhpString {
@@ -322,7 +333,7 @@ impl PhpString {
             gc: RefcountedH::new(type_info),
             h: 0, // hash will be computed on demand
             len,
-            val,
+            val: val.into(),
         }
     }
 
@@ -354,7 +365,7 @@ impl PhpString {
             gc: RefcountedH::new(type_info),
             h: 0,
             len,
-            val,
+            val: val.into(),
         }
     }
 }
@@ -370,6 +381,22 @@ pub struct Bucket {
 /// Hash table / PHP Array
 ///
 /// This is the core data structure for PHP arrays.
+///
+/// Layout (mirrors Zend's `zend_hash`):
+/// - `ar_data` holds the elements **in insertion order** — PHP preserves
+///   insertion order when iterating, so this list is authoritative.
+/// - `ar_index` is an open-addressed hash index over `ar_data` that makes
+///   key lookup O(1) instead of a linear scan.
+///
+/// Two shapes exist, exactly like Zend:
+/// - **packed list** — integer keys `0..n-1` in order. No index is
+///   allocated (`ar_index` is empty) and a lookup is a direct position
+///   read. This is by far the most common shape for PHP lists.
+/// - **hashed table** — any string key, or a non-sequential integer key.
+///   `ar_index` is maintained with linear probing.
+///
+/// `ar_index` slots hold `bucket_position + 1`; `0` marks an empty slot
+/// (positions are therefore biased by one).
 #[derive(Debug)]
 pub struct PhpArray {
     pub gc: RefcountedH,
@@ -381,6 +408,9 @@ pub struct PhpArray {
     pub n_table_size: u32,
     pub n_internal_pointer: u32,
     pub n_next_free_element: i64,
+    /// Open-addressed hash index over `ar_data` (see the type docs).
+    /// Empty for packed lists.
+    pub ar_index: Vec<u32>,
 }
 
 impl PhpArray {
@@ -395,6 +425,7 @@ impl PhpArray {
             n_table_size: 0,
             n_internal_pointer: 0,
             n_next_free_element: 0,
+            ar_index: Vec::new(),
         }
     }
 }
@@ -475,7 +506,7 @@ impl Default for PropertyFlags {
 }
 
 /// Class entry — defines a PHP class
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ClassEntry {
     pub name: String,
     pub parent_name: Option<String>,
@@ -518,7 +549,7 @@ impl ClassEntry {
 }
 
 /// A class method with its compiled opcodes
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ClassMethod {
     pub name: String,
     pub visibility: Visibility,

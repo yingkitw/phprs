@@ -157,25 +157,14 @@ fn apply_script_path_constants(execute_data: &mut ExecuteData, op_array: &OpArra
 /// Execute op array and capture return value (optimized)
 pub fn execute_ex_returning(
     execute_data: &mut ExecuteData,
-    op_array: &OpArray,
+    op_array: &std::sync::Arc<OpArray>,
 ) -> (PhpResult, Option<crate::engine::types::Val>) {
     init_dispatch_table();
 
-    // Pre-allocate with exact capacity to avoid reallocations
-    let mut new_op_array = OpArray::with_capacity(
-        op_array.ops.len(),
-        op_array.filename.clone().unwrap_or_default(),
-    );
-    for op in &op_array.ops {
-        new_op_array.add_op(Op::new(
-            op.opcode,
-            clone_val(&op.op1),
-            clone_val(&op.op2),
-            clone_val(&op.result),
-            op.extended_value,
-        ));
-    }
-    execute_data.op_array = Some(new_op_array);
+    // Installing the frame's op array is a refcount bump (the op array is
+    // shared), not a deep copy of every opcode operand. The exception
+    // dispatcher needs it to locate `catch`/`finally` handlers.
+    execute_data.op_array = Some(op_array.clone());
     execute_data.current_op = 0;
     apply_script_path_constants(execute_data, op_array);
 
@@ -342,25 +331,13 @@ pub fn execute_ex_resume(
 }
 
 /// Execute op array (compiled script) - optimized
-pub fn execute_ex(execute_data: &mut ExecuteData, op_array: &OpArray) -> PhpResult {
+pub fn execute_ex(
+    execute_data: &mut ExecuteData,
+    op_array: &std::sync::Arc<OpArray>,
+) -> PhpResult {
     init_dispatch_table();
 
-    // Pre-allocate with exact capacity to avoid reallocations
-    let mut new_op_array = OpArray::with_capacity(
-        op_array.ops.len(),
-        op_array.filename.clone().unwrap_or_default(),
-    );
-    for op in &op_array.ops {
-        new_op_array.add_op(Op::new(
-            op.opcode,
-            clone_val(&op.op1),
-            clone_val(&op.op2),
-            clone_val(&op.result),
-            op.extended_value,
-        ));
-    }
-
-    execute_data.op_array = Some(new_op_array);
+    execute_data.op_array = Some(op_array.clone());
     execute_data.current_op = 0;
     apply_script_path_constants(execute_data, op_array);
 

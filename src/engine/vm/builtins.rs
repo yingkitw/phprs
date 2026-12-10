@@ -318,80 +318,321 @@ fn resolve_path_for_runtime(path: &str, execute_data: &ExecuteData) -> String {
 }
 
 /// Check if a function name corresponds to a built-in
-pub(crate) fn is_builtin_function(name: &str) -> bool {
-    matches!(
-        name,
-        "strlen" | "strpos" | "substr" | "str_replace" | "strtolower" | "strtoupper"
-        | "trim" | "explode" | "implode" | "join" | "sprintf" | "intval" | "floatval"
-        | "doubleval" | "strval" | "isset" | "empty" | "unset" | "is_string"
-        | "is_int" | "is_float" | "is_bool" | "is_array" | "is_null" | "is_object"
-        | "array_key_exists" | "in_array" | "count" | "sizeof" | "array_push"
-        | "array_merge" | "array_keys" | "array_values" | "array_pop" | "array_shift"
-        | "array_slice" | "array_reverse" | "var_dump" | "print_r" | "echo" | "print" | "json_encode"
-        | "json_decode" | "file_get_contents" | "file_exists" | "define" | "defined"
-        | "constant" | "class_exists" | "interface_exists" | "trait_exists"
-        | "method_exists" | "property_exists" | "function_exists" | "get_class"
-        | "get_parent_class" | "gettype" | "spl_autoload_register"
-        | "spl_autoload_unregister" | "spl_autoload_functions" | "phpversion"
-        | "phpinfo" | "ob_start" | "ob_end_clean" | "ob_end_flush" | "ob_get_clean"
-        | "ob_get_flush" | "ob_get_contents" | "ob_get_level" | "ob_clean" | "ob_flush"
-        | "ob_implicit_flush" | "set_error_handler" | "set_exception_handler"
-        | "register_shutdown_function" | "abs" | "ceil" | "floor" | "round"
-        | "sqrt" | "pow" | "exp" | "log" | "log10" | "sin" | "cos" | "tan" | "asin"
-        | "acos" | "atan" | "atan2" | "pi" | "max" | "min" | "rand" | "md5" | "sha1"
-        | "hash" | "hash_hmac" | "base64_encode" | "base64_decode" | "crc32" | "bin2hex"
-        | "hex2bin" | "random_bytes" | "random_int" | "password_hash" | "password_verify"
-        | "time" | "microtime" | "date" | "mktime" | "strtotime" | "parse_url"
-        | "http_build_query" | "urlencode" | "urldecode" | "rawurlencode" | "rawurldecode"
-        | "parse_str" | "get_headers" | "str_getcsv" | "fgetcsv" | "fputcsv"
-        | "session_start" | "session_destroy" | "session_id" | "session_name"
-        | "gzcompress" | "gzuncompress" | "gzencode" | "gzdecode" | "gzdeflate"
-        | "gzinflate" | "mb_strlen" | "mb_substr" | "mb_strtolower" | "mb_strtoupper"
-        | "mb_strpos" | "mb_strrpos" | "mb_convert_encoding" | "mb_substr_count"
-        | "mb_strwidth" | "mb_strimwidth" | "dirname" | "die" | "exit" | "do_action"
-        | "apply_filters" | "shortcode_atts" | "htmlspecialchars"
-        | "htmlspecialchars_decode" | "htmlentities" | "wordwrap" | "nl2br" | "str_repeat"
-        | "str_pad" | "str_split" | "chunk_split" | "strip_tags" | "addslashes"
-        | "stripslashes" | "quotemeta" | "ucwords" | "lcfirst" | "strrev" | "str_shuffle"
-        | "str_contains" | "str_starts_with" | "str_ends_with" | "str_ireplace"
-        | "strtr" | "similar_text" | "levenshtein" | "metaphone" | "soundex"
-        | "number_format" | "money_format" | "decbin" | "bindec" | "decoct" | "octdec"
-        | "dechex" | "hexdec" | "base_convert" | "deg2rad" | "rad2deg"
-        // phprs additions: callbacks, array/string/math/type helpers
-        | "call_user_func" | "call_user_func_array" | "array_map" | "array_filter"
-        | "array_reduce" | "array_walk" | "array_combine" | "array_flip" | "array_search"
-        | "array_unique" | "array_column" | "array_sum" | "array_product" | "array_chunk"
-        | "array_diff" | "array_intersect" | "array_count_values" | "array_fill"
-        | "array_pad" | "range" | "ucfirst" | "substr_count" | "substr_replace" | "strpbrk"
-        | "substr_compare" | "intdiv" | "fmod" | "hypot" | "is_nan" | "is_infinite"
-        | "is_finite" | "is_callable" | "boolval" | "serialize" | "unserialize"
-        // ctype functions
-        | "ctype_alnum" | "ctype_alpha" | "ctype_digit" | "ctype_lower" | "ctype_upper"
-        | "ctype_space" | "ctype_punct" | "ctype_print" | "ctype_graph" | "ctype_cntrl"
-        | "ctype_xdigit"
-        // filter functions
-        | "filter_var" | "filter_input" | "filter_has_var" | "filter_id" | "filter_list"
-        // additional string functions
-        | "str_word_count" | "strcoll" | "quoted_printable_decode"
-        // additional array functions
-        | "array_key_first" | "array_key_last" | "array_is_list" | "array_walk_recursive"
-        | "array_replace" | "array_replace_recursive" | "array_merge_recursive"
-        | "array_count" | "array_any" | "array_all" | "array_find" | "array_find_key"
-        | "array_any_key"
-        // cURL functions
-        | "curl_init" | "curl_setopt" | "curl_setopt_array" | "curl_exec" | "curl_getinfo"
-        | "curl_error" | "curl_errno" | "curl_close" | "curl_reset" | "curl_version"
-        | "curl_strerror"
-        // OpenSSL functions
-        | "openssl_get_cipher_methods" | "openssl_get_md_methods" | "openssl_digest"
-        | "openssl_random_pseudo_bytes" | "openssl_error_string" | "openssl_cipher_iv_length"
-        | "openssl_encrypt" | "openssl_decrypt"
-        // XML functions
-        | "simplexml_load_string" | "simplexml_load_file" | "simplexml_import_dom"
-        | "utf8_encode" | "utf8_decode" | "html_entity_decode"
-    )
-}
+/// Every function name the engine implements natively.
+///
+/// A single source of truth: `execute_builtin_function` dispatches on the
+/// same names. Kept as a sorted static slice so the lookup is a binary
+/// search instead of a 280-arm string match on every call.
+pub(crate) const BUILTIN_FUNCTION_NAMES: &[&str] = &[
+    "abs",
+    "acos",
+    "addslashes",
+    "apply_filters",
+    "array_all",
+    "array_any",
+    "array_any_key",
+    "array_chunk",
+    "array_column",
+    "array_combine",
+    "array_count",
+    "array_count_values",
+    "array_diff",
+    "array_fill",
+    "array_filter",
+    "array_find",
+    "array_find_key",
+    "array_flip",
+    "array_intersect",
+    "array_is_list",
+    "array_key_exists",
+    "array_key_first",
+    "array_key_last",
+    "array_keys",
+    "array_map",
+    "array_merge",
+    "array_merge_recursive",
+    "array_pad",
+    "array_pop",
+    "array_product",
+    "array_push",
+    "array_reduce",
+    "array_replace",
+    "array_replace_recursive",
+    "array_reverse",
+    "array_search",
+    "array_shift",
+    "array_slice",
+    "array_sum",
+    "array_unique",
+    "array_values",
+    "array_walk",
+    "array_walk_recursive",
+    "asin",
+    "atan",
+    "atan2",
+    "base64_decode",
+    "base64_encode",
+    "base_convert",
+    "bin2hex",
+    "bindec",
+    "boolval",
+    "call_user_func",
+    "call_user_func_array",
+    "ceil",
+    "chunk_split",
+    "class_exists",
+    "constant",
+    "cos",
+    "count",
+    "crc32",
+    "ctype_alnum",
+    "ctype_alpha",
+    "ctype_cntrl",
+    "ctype_digit",
+    "ctype_graph",
+    "ctype_lower",
+    "ctype_print",
+    "ctype_punct",
+    "ctype_space",
+    "ctype_upper",
+    "ctype_xdigit",
+    "curl_close",
+    "curl_errno",
+    "curl_error",
+    "curl_exec",
+    "curl_getinfo",
+    "curl_init",
+    "curl_reset",
+    "curl_setopt",
+    "curl_setopt_array",
+    "curl_strerror",
+    "curl_version",
+    "date",
+    "decbin",
+    "dechex",
+    "decoct",
+    "define",
+    "defined",
+    "deg2rad",
+    "die",
+    "dirname",
+    "do_action",
+    "doubleval",
+    "echo",
+    "empty",
+    "error_reporting",
+    "esc_attr",
+    "esc_url",
+    "exit",
+    "exp",
+    "explode",
+    "fgetcsv",
+    "file_exists",
+    "file_get_contents",
+    "filter_has_var",
+    "filter_id",
+    "filter_input",
+    "filter_list",
+    "filter_var",
+    "floatval",
+    "floor",
+    "fmod",
+    "fputcsv",
+    "function_exists",
+    "get_class",
+    "get_headers",
+    "get_include_path",
+    "get_parent_class",
+    "gettype",
+    "gzcompress",
+    "gzdecode",
+    "gzdeflate",
+    "gzencode",
+    "gzinflate",
+    "gzuncompress",
+    "hash",
+    "hash_hmac",
+    "hex2bin",
+    "hexdec",
+    "html_entity_decode",
+    "htmlentities",
+    "htmlspecialchars",
+    "htmlspecialchars_decode",
+    "http_build_query",
+    "hypot",
+    "implode",
+    "in_array",
+    "ini_get",
+    "ini_set",
+    "intdiv",
+    "interface_exists",
+    "intval",
+    "is_array",
+    "is_bool",
+    "is_callable",
+    "is_double",
+    "is_finite",
+    "is_float",
+    "is_infinite",
+    "is_int",
+    "is_integer",
+    "is_long",
+    "is_nan",
+    "is_null",
+    "is_numeric",
+    "is_object",
+    "is_string",
+    "isset",
+    "join",
+    "json_decode",
+    "json_encode",
+    "lcfirst",
+    "levenshtein",
+    "log",
+    "log10",
+    "max",
+    "mb_convert_encoding",
+    "mb_strimwidth",
+    "mb_strlen",
+    "mb_strpos",
+    "mb_strrpos",
+    "mb_strtolower",
+    "mb_strtoupper",
+    "mb_strwidth",
+    "mb_substr",
+    "mb_substr_count",
+    "md5",
+    "metaphone",
+    "method_exists",
+    "microtime",
+    "min",
+    "mktime",
+    "money_format",
+    "nl2br",
+    "number_format",
+    "ob_clean",
+    "ob_end_clean",
+    "ob_end_flush",
+    "ob_flush",
+    "ob_get_clean",
+    "ob_get_contents",
+    "ob_get_flush",
+    "ob_get_level",
+    "ob_implicit_flush",
+    "ob_start",
+    "octdec",
+    "openssl_cipher_iv_length",
+    "openssl_decrypt",
+    "openssl_digest",
+    "openssl_encrypt",
+    "openssl_error_string",
+    "openssl_get_cipher_methods",
+    "openssl_get_md_methods",
+    "openssl_random_pseudo_bytes",
+    "parse_str",
+    "parse_url",
+    "password_hash",
+    "password_verify",
+    "phpinfo",
+    "phpversion",
+    "pi",
+    "pow",
+    "preg_match",
+    "preg_match_all",
+    "preg_replace",
+    "preg_split",
+    "print",
+    "print_r",
+    "property_exists",
+    "quoted_printable_decode",
+    "quotemeta",
+    "rad2deg",
+    "rand",
+    "random_bytes",
+    "random_int",
+    "range",
+    "rawurldecode",
+    "rawurlencode",
+    "register_shutdown_function",
+    "restore_error_handler",
+    "restore_exception_handler",
+    "round",
+    "serialize",
+    "session_destroy",
+    "session_id",
+    "session_name",
+    "session_start",
+    "set_error_handler",
+    "set_exception_handler",
+    "set_include_path",
+    "sha1",
+    "shortcode_atts",
+    "similar_text",
+    "simplexml_import_dom",
+    "simplexml_load_file",
+    "simplexml_load_string",
+    "sin",
+    "sizeof",
+    "soundex",
+    "spl_autoload_functions",
+    "spl_autoload_register",
+    "spl_autoload_unregister",
+    "sprintf",
+    "sqrt",
+    "str_contains",
+    "str_ends_with",
+    "str_getcsv",
+    "str_ireplace",
+    "str_pad",
+    "str_repeat",
+    "str_replace",
+    "str_shuffle",
+    "str_split",
+    "str_starts_with",
+    "str_word_count",
+    "strcoll",
+    "strip_tags",
+    "stripslashes",
+    "strlen",
+    "strpbrk",
+    "strpos",
+    "strrev",
+    "strtolower",
+    "strtotime",
+    "strtoupper",
+    "strtr",
+    "strval",
+    "substr",
+    "substr_compare",
+    "substr_count",
+    "substr_replace",
+    "tan",
+    "time",
+    "trait_exists",
+    "trigger_error",
+    "trim",
+    "ucfirst",
+    "ucwords",
+    "unserialize",
+    "unset",
+    "urldecode",
+    "urlencode",
+    "user_error",
+    "utf8_decode",
+    "utf8_encode",
+    "var_dump",
+    "vsprintf",
+    "wordwrap",
+];
 
+/// Fast membership test for the built-in function table.
+///
+/// Replaces a ~280-arm `matches!` chain that ran on *every* function call,
+/// including calls to user-defined functions.
+#[inline]
+pub(crate) fn is_builtin_function(name: &str) -> bool {
+    BUILTIN_FUNCTION_NAMES.binary_search(&name).is_ok()
+}
 /// Execute a built-in function call
 pub(crate) fn execute_builtin_function(
     name: &str,
@@ -2089,14 +2330,13 @@ pub(crate) fn execute_builtin_function(
         "spl_autoload_functions" => {
             let mut arr = crate::engine::types::PhpArray::new();
             for (i, f) in _execute_data.autoload_functions.iter().enumerate() {
-                let bucket = crate::engine::types::Bucket {
-                    val: string_val(f),
-                    h: i as u64,
-                    key: None,
-                };
-                arr.ar_data.push(bucket);
-                arr.n_num_used += 1;
-                arr.n_num_of_elements += 1;
+                let _ = crate::engine::hash::hash_add_or_update(
+                    &mut arr,
+                    None,
+                    i as u64,
+                    string_val(f),
+                    0,
+                );
             }
             arr.n_next_free_element = _execute_data.autoload_functions.len() as i64;
             Ok(Some(Val::new(
@@ -4070,4 +4310,70 @@ fn sanitize_string(s: &str) -> String {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod builtin_name_list_tests {
+    use super::{BUILTIN_FUNCTION_NAMES, is_builtin_function};
+
+    /// The lookup is a binary search — the table must stay sorted.
+    #[test]
+    fn builtin_name_table_is_sorted() {
+        let mut sorted = BUILTIN_FUNCTION_NAMES.to_vec();
+        sorted.sort_unstable();
+        assert_eq!(
+            sorted, BUILTIN_FUNCTION_NAMES,
+            "BUILTIN_FUNCTION_NAMES must be sorted for binary_search to work"
+        );
+        assert!(
+            BUILTIN_FUNCTION_NAMES.windows(2).all(|w| w[0] != w[1]),
+            "BUILTIN_FUNCTION_NAMES contains duplicates"
+        );
+    }
+
+    /// Guard against the name table drifting away from the dispatch arms.
+    ///
+    /// `execute_builtin_function` handles several names through a single
+    /// arm (`"is_float" | "is_double" => …`). A name list built by scanning
+    /// only single-name arms silently drops those, and the builtin then
+    /// looks undefined. These are the names that were lost that way.
+    #[test]
+    fn builtin_name_table_covers_multi_name_arms() {
+        for name in [
+            "is_double",
+            "is_integer",
+            "is_long",
+            "is_numeric",
+            "preg_match",
+            "preg_match_all",
+            "preg_replace",
+            "preg_split",
+            "ini_get",
+            "ini_set",
+            "error_reporting",
+            "trigger_error",
+            "user_error",
+            "esc_attr",
+            "esc_url",
+            "get_include_path",
+            "set_include_path",
+            "restore_error_handler",
+            "restore_exception_handler",
+            "vsprintf",
+            "str_pad",
+            "str_shuffle",
+        ] {
+            assert!(
+                is_builtin_function(name),
+                "builtin `{name}` is missing from BUILTIN_FUNCTION_NAMES"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_names_are_not_builtins() {
+        for name in ["definitely_not_a_php_function", "no_such_builtin_xyz"] {
+            assert!(!is_builtin_function(name));
+        }
+    }
 }

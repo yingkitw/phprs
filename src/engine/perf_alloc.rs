@@ -199,7 +199,7 @@ pub fn allocate_php_string(content: &str, persistent: bool) -> crate::engine::ty
         gc: crate::engine::types::RefcountedH::new(type_info),
         h: 0, // hash will be computed on demand
         len,
-        val,
+        val: val.into(),
     }
 }
 
@@ -215,7 +215,7 @@ pub fn fast_concat(str1: &str, str2: &str) -> crate::engine::types::PhpString {
         gc: crate::engine::types::RefcountedH::new(0x00000006), // GC_STRING
         h: 0,
         len: total_len,
-        val,
+        val: val.into(),
     }
 }
 

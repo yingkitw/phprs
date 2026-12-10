@@ -21,7 +21,8 @@ pub(crate) fn eval_class_default_expr(
     child.emit_opcode(Opcode::Return, expr_val, null_val(), null_val());
 
     let mut ed = ExecuteData::new();
-    let (status, ret) = execute_ex_returning(&mut ed, &child.op_array);
+    let (status, ret) =
+        execute_ex_returning(&mut ed, &std::sync::Arc::new(child.take_op_array()));
     match ret {
         Some(v) if matches!(status, crate::engine::types::PhpResult::Success) => {
             Ok((clone_val(&v), after))

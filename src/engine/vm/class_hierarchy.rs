@@ -30,7 +30,7 @@
 
 use std::collections::HashMap;
 
-use crate::engine::types::{ClassEntry, Val};
+use crate::engine::types::{ClassEntry, ClassMethod, Val};
 use crate::engine::vm::Op;
 
 /// The parts of a method that callers need in order to execute it.
@@ -164,6 +164,47 @@ pub fn resolve_default_property(
 ) -> Option<Val> {
     let mut visited: Vec<String> = Vec::new();
     resolve_default_property_inner(class_table, class_name, prop_name, &mut visited)
+}
+
+/// The modifier flags of a property, resolved through the hierarchy:
+/// the class's own declaration wins, then the parent chain. Returns the
+/// flags together with the name of the class that declares the property
+/// (needed for readonly scope checks and error messages).
+pub fn resolve_property_flags(
+    class_table: &HashMap<String, ClassEntry>,
+    class_name: &str,
+    prop_name: &str,
+) -> Option<(String, crate::engine::types::PropertyFlags)> {
+    let mut visited: Vec<String> = Vec::new();
+    resolve_property_flags_inner(class_table, class_name, prop_name, &mut visited)
+}
+
+fn resolve_property_flags_inner(
+    class_table: &HashMap<String, ClassEntry>,
+    class_name: &str,
+    prop_name: &str,
+    visited: &mut Vec<String>,
+) -> Option<(String, crate::engine::types::PropertyFlags)> {
+    let ce = class_table.get(class_name)?;
+    if visited.iter().any(|v| v == class_name) {
+        return None;
+    }
+    visited.push(class_name.to_string());
+
+    if let Some(flags) = ce.property_flags.get(prop_name) {
+        return Some((class_name.to_string(), *flags));
+    }
+    if let Some(parent) = &ce.parent_name
+        && let Some(hit) = resolve_property_flags_inner(class_table, parent, prop_name, visited)
+    {
+        return Some(hit);
+    }
+    for iface in &ce.interfaces {
+        if let Some(hit) = resolve_property_flags_inner(class_table, iface, prop_name, visited) {
+            return Some(hit);
+        }
+    }
+    None
 }
 
 fn resolve_default_property_inner(
@@ -323,16 +364,29 @@ pub fn interface_required_methods(
     class_table: &HashMap<String, ClassEntry>,
     interface_key: &str,
 ) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+    interface_required_method_entries(class_table, interface_key)
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .collect()
+}
+
+/// The contract methods of an interface as `(name, method)` pairs, including
+/// the method entries so callers can inspect visibility, staticness and arity
+/// for signature-compatibility checks.
+pub fn interface_required_method_entries<'a>(
+    class_table: &'a HashMap<String, ClassEntry>,
+    interface_key: &str,
+) -> Vec<(&'a str, &'a ClassMethod)> {
+    let mut out: Vec<(&'a str, &'a ClassMethod)> = Vec::new();
     let mut visited: Vec<String> = Vec::new();
-    collect_required_methods(class_table, interface_key, &mut out, &mut visited);
+    collect_required_method_entries(class_table, interface_key, &mut out, &mut visited);
     out
 }
 
-fn collect_required_methods(
-    class_table: &HashMap<String, ClassEntry>,
+fn collect_required_method_entries<'a>(
+    class_table: &'a HashMap<String, ClassEntry>,
     interface_key: &str,
-    out: &mut Vec<String>,
+    out: &mut Vec<(&'a str, &'a ClassMethod)>,
     visited: &mut Vec<String>,
 ) {
     if visited.iter().any(|v| v == interface_key) {
@@ -348,14 +402,25 @@ fn collect_required_methods(
         if !method.op_array.ops.is_empty() {
             continue;
         }
-        if !out.iter().any(|v| v == name) {
-            out.push(name.clone());
+        if !out.iter().any(|(n, _)| *n == name.as_str()) {
+            out.push((name.as_str(), method));
         }
     }
     // An interface extending another inherits its contract.
     for parent in &ce.interfaces {
-        collect_required_methods(class_table, parent, out, visited);
+        collect_required_method_entries(class_table, parent, out, visited);
     }
+}
+
+/// The number of parameters a caller must supply: declared parameters without
+/// a default value. `param_defaults` entries are aligned with the parameter
+/// list; a missing or `None` entry means the parameter is required.
+pub fn required_param_count(method: &ClassMethod) -> usize {
+    (0..method.params.len())
+        .filter(|&i| {
+            !matches!(method.op_array.param_defaults.get(i), Some(Some(_)))
+        })
+        .count()
 }
 
 #[cfg(test)]

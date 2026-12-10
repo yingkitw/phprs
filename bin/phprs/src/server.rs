@@ -421,7 +421,7 @@ fn handle_execute(body: &str, cookies: &str) -> (ApiResponse<ExecResult>, Option
     if let Some(id) = parse_cookie_value(cookies, phprs::php::session::DEFAULT_SESSION_NAME) {
         phprs::php::session::apply_incoming_session_id(&mut exec_data, &id);
     }
-    let result = execute_ex(&mut exec_data, &op_array);
+    let result = execute_ex(&mut exec_data, &std::sync::Arc::new(op_array));
     let exec_time_ms = t1.elapsed().as_secs_f64() * 1000.0;
     let output = php_output_end().unwrap_or_default();
     let set_cookie = phprs::php::session::cookie_header_value(&exec_data);

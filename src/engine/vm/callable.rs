@@ -58,56 +58,38 @@ pub fn invoke_user_function(
     name: &str,
     args: &[Val],
 ) -> Result<Option<Val>, String> {
-    let func_data: Option<(Vec<String>, Option<String>, OpArray)> = execute_data
-        .function_table
-        .as_ref()
-        .and_then(|ft| ft.downcast_ref::<FunctionTable>())
-        .and_then(|ft| ft.lookup_function(name))
-        .map(|func_op_array| {
-            let param_names: Vec<String> = func_op_array
-                .vars
-                .iter()
-                .map(|v| match &v.value {
-                    PhpValue::String(s) => {
-                        let n = s.as_str();
-                        if let Some(rest) = n.strip_prefix('$') {
-                            rest.to_string()
-                        } else {
-                            n.to_string()
-                        }
-                    }
-                    _ => String::new(),
-                })
-                .collect();
-            let variadic = func_op_array.variadic_param.clone();
-
-            let mut cloned = OpArray::with_capacity(
-                func_op_array.ops.len(),
-                func_op_array.filename.clone().unwrap_or_default(),
-            );
-            cloned.function_name = func_op_array.function_name.clone();
-            cloned.ref_params = func_op_array.ref_params.clone();
-            cloned.variadic_param = func_op_array.variadic_param.clone();
-            cloned.param_defaults = func_op_array
-                .param_defaults
-                .iter()
-                .map(|d| d.as_ref().map(clone_val))
-                .collect();
-            for op in &func_op_array.ops {
-                cloned.add_op(Op::new(
-                    op.opcode,
-                    clone_val(&op.op1),
-                    clone_val(&op.op2),
-                    clone_val(&op.result),
-                    op.extended_value,
-                ));
-            }
-            (param_names, variadic, cloned)
-        });
-
-    let Some((param_names, variadic_param, func_op_array)) = func_data else {
+    // Reach the function table through a cheap `Arc` clone. That keeps the
+    // borrow of the compiled op array independent of `execute_data`, so the
+    // op array can be *reused* instead of deep-copied on every call.
+    let func_op_array: Option<std::sync::Arc<OpArray>> = {
+        // Scoped: the table handle must be released before the call runs —
+        // an `include` inside the callee merges into the table and needs
+        // the `Arc` to be uniquely owned at that point.
+        let function_table = execute_data.function_table.clone();
+        function_table
+            .as_deref()
+            .and_then(|ft| ft.downcast_ref::<FunctionTable>())
+            .and_then(|ft| ft.lookup_function(name))
+            .cloned()
+    };
+    let Some(func_op_array) = func_op_array else {
         return Err(format!("Call to undefined function {name}()"));
     };
+
+    // Borrow the parameter names from the compiled op array instead of
+    // allocating a `String` per parameter per call.
+    let param_names: Vec<&str> = func_op_array
+        .vars
+        .iter()
+        .map(|v| match &v.value {
+            PhpValue::String(s) => {
+                let n = s.as_str();
+                n.strip_prefix('$').unwrap_or(n)
+            }
+            _ => "",
+        })
+        .collect();
+    let variadic = func_op_array.variadic_param.clone();
 
     let arg_names: Vec<Option<String>> = vec![None; args.len()];
     let arg_by_ref: Vec<bool> = vec![false; args.len()];
@@ -141,7 +123,7 @@ pub fn invoke_user_function(
         &param_names,
         args,
         &arg_names,
-        &variadic_param,
+        variadic.as_deref(),
         &ref_params,
         &arg_by_ref,
         &param_defaults,
@@ -265,7 +247,7 @@ pub fn invoke_magic_method(
         &param_names,
         args,
         &arg_names,
-        &variadic_param,
+        variadic_param.as_deref(),
         &ref_params,
         &arg_by_ref,
         &[],
@@ -275,7 +257,7 @@ pub fn invoke_magic_method(
     method_op_array.ops = ops;
     let saved_try_depth = execute_data.try_stack.len();
     let (_status, return_val) =
-        super::execute::execute_ex_returning(execute_data, &method_op_array);
+        super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
 
     // Restore state.
     execute_data.op_array = saved_op_array;
@@ -371,7 +353,7 @@ pub fn invoke_magic_method_with_this(
         &param_names,
         args,
         &arg_names,
-        &variadic_param,
+        variadic_param.as_deref(),
         &ref_params,
         &arg_by_ref,
         &[],
@@ -381,7 +363,7 @@ pub fn invoke_magic_method_with_this(
     method_op_array.ops = ops;
     let saved_try_depth = execute_data.try_stack.len();
     let (_status, return_val) =
-        super::execute::execute_ex_returning(execute_data, &method_op_array);
+        super::execute::execute_ex_returning(execute_data, &std::sync::Arc::new(method_op_array));
 
     let this_val = execute_data
         .symbol_table

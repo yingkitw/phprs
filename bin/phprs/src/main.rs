@@ -46,8 +46,7 @@ enum Commands {
     },
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
     let env = Env::default()
         .filter_or("PHPRS_LOG_LEVEL", "info")
         .write_style_or("PHPRS_LOG_STYLE", "always");
@@ -61,7 +60,15 @@ async fn main() -> anyhow::Result<()> {
             server::start(port);
             Ok(())
         }
-        Commands::Pkg { command } => pkg::execute(command).await,
+        Commands::Pkg { command } => {
+            // Only the package manager talks to the network, so only it
+            // needs an async runtime. A current-thread runtime avoids
+            // spawning worker threads (and their stacks) for `run`/`serve`.
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(pkg::execute(command))
+        }
     }
 }
 
@@ -78,7 +85,7 @@ fn cmd_run(filename: &str) -> anyhow::Result<()> {
     let _ = php_output_start();
     let mut ed = ExecuteData::new();
     ed.function_table = Some(Arc::new(function_table));
-    let result = execute_ex(&mut ed, &op_array);
+    let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
     let output = php_output_end().unwrap_or_default();
 
     print!("{}", output);

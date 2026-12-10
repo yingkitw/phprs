@@ -28,7 +28,9 @@ serde_json = "1.0"
 
 # CLI (for default binary)
 clap = { version = "4.5", features = ["derive"] }
-tokio = { version = "1.0", features = ["full"] }
+# Only the package manager needs an async runtime; `run` and `serve` are
+# fully synchronous, so the runtime is built lazily for `pkg` alone.
+tokio = { version = "1.0", default-features = false, features = ["rt", "net", "time", "macros"] }
 reqwest = { version = "0.12", features = ["json", "blocking"] }
 toml = "0.8"
 semver = { version = "1.0", features = ["serde"] }

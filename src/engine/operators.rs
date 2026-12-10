@@ -57,8 +57,10 @@ pub fn zval_get_string(zval: &Val) -> PhpString {
     }
     match &zval.value {
         PhpValue::String(s) => {
-            // Create a new PhpString from the existing one
-            string_init(s.as_str(), false)
+            // PHP strings are immutable — share the byte buffer instead of
+            // copying it. `string_init` used to memcpy the whole string on
+            // every string-to-string conversion.
+            (**s).clone()
         }
         PhpValue::Long(l) => string_init(&l.to_string(), false),
         PhpValue::Double(d) => string_init(&d.to_string(), false),

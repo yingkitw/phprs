@@ -91,6 +91,21 @@ pub(crate) fn parse_class_body(
             continue;
         }
 
+        // Skip an optional property type hint (`int $x`, `?Foo $x`,
+        // `int|string $x`). Without this the type token fell into the generic
+        // skip branch and the modifiers parsed above (readonly, static,
+        // visibility) were silently lost. Nothing else valid in a class body
+        // begins with these tokens, so greedy consumption is safe.
+        while next.token_type == TokenType::T_STRING
+            || next.token_type == TokenType::T_ARRAY
+            || next.token_type == TokenType::T_CALLABLE
+            || token_is_punct(&next, "?")
+            || token_is_punct(&next, "|")
+            || token_is_punct(&next, "&")
+        {
+            next = lexer.next_token()?;
+        }
+
         if next.token_type == TokenType::T_FUNCTION {
             next = compile_class_method(lexer, context, ce, visibility, is_static)?;
         } else if next.token_type == TokenType::T_VARIABLE {
@@ -278,55 +293,109 @@ fn check_interface_contract(context: &CompileContext, ce: &ClassEntry) -> Result
         if !context.class_table.contains_key(iface_key) {
             continue;
         }
-        let required = crate::engine::vm::class_hierarchy::interface_required_methods(
+        let required = crate::engine::vm::class_hierarchy::interface_required_method_entries(
             &context.class_table,
             iface_key,
         );
-        for method_name in required {
+        for (method_name, iface_method) in required {
             // The class itself, or any ancestor, may satisfy the contract.
-            if class_or_ancestor_has_method(context, ce, &method_name) {
-                continue;
-            }
-            let iface_name = crate::engine::vm::class_hierarchy::interface_display_name(iface_key);
-            return Err(format!(
-                "Class {} contains 1 abstract method and must therefore be declared abstract or implement the remaining methods ({}::{})",
-                ce.name, iface_name, method_name
-            ));
+            let Some(impl_method) = find_method_in_hierarchy(context, ce, method_name) else {
+                let iface_name =
+                    crate::engine::vm::class_hierarchy::interface_display_name(iface_key);
+                return Err(format!(
+                    "Class {} contains 1 abstract method and must therefore be declared abstract or implement the remaining methods ({}::{})",
+                    ce.name, iface_name, method_name
+                ));
+            };
+            check_signature_compatibility(&ce.name, iface_key, method_name, iface_method, impl_method)?;
         }
     }
     Ok(())
+}
+
+/// Enforce PHP's interface signature-compatibility rules (fatal errors in Zend):
+/// the implementing method must be public, match the interface method's
+/// staticness, and accept a compatible number of arguments. Constructors are
+/// exempt (PHP 8 LSP exemption). Type compatibility is not checked — phprs
+/// parses but does not retain parameter type declarations.
+fn check_signature_compatibility(
+    class_name: &str,
+    iface_key: &str,
+    method_name: &str,
+    iface_method: &crate::engine::types::ClassMethod,
+    impl_method: &crate::engine::types::ClassMethod,
+) -> Result<(), String> {
+    if method_name == "__construct" {
+        return Ok(());
+    }
+    let iface_name = crate::engine::vm::class_hierarchy::interface_display_name(iface_key);
+
+    if impl_method.visibility != crate::engine::types::Visibility::Public {
+        return Err(format!(
+            "Access level to {}::{}() must be public (as in class {})",
+            class_name, method_name, iface_name
+        ));
+    }
+
+    if impl_method.is_static && !iface_method.is_static {
+        return Err(format!(
+            "Cannot make non static method {}::{}() static in class {}",
+            iface_name, method_name, class_name
+        ));
+    }
+    if !impl_method.is_static && iface_method.is_static {
+        return Err(format!(
+            "Cannot make static method {}::{}() non static in class {}",
+            iface_name, method_name, class_name
+        ));
+    }
+
+    let impl_variadic = impl_method.op_array.variadic_param.is_some();
+    let iface_variadic = iface_method.op_array.variadic_param.is_some();
+    let impl_required = crate::engine::vm::class_hierarchy::required_param_count(impl_method);
+    let iface_required = crate::engine::vm::class_hierarchy::required_param_count(iface_method);
+    let incompatible = impl_required > iface_required
+        || (iface_variadic && !impl_variadic)
+        || (!impl_variadic && impl_method.params.len() < iface_method.params.len());
+    if incompatible {
+        return Err(format!(
+            "Declaration of {}::{}() must be compatible with {}::{}()",
+            class_name, method_name, iface_name, method_name
+        ));
+    }
+    Ok(())
+}
+
+/// Find the method the class will dispatch to for a contract method: the
+/// class's own declaration first, then the ancestor chain.
+fn find_method_in_hierarchy<'a>(
+    context: &'a CompileContext,
+    ce: &'a ClassEntry,
+    method_name: &str,
+) -> Option<&'a crate::engine::types::ClassMethod> {
+    if let Some(m) = ce.methods.get(method_name) {
+        return Some(m);
+    }
+    let mut current = ce.parent_name.clone();
+    let mut hops = 0;
+    while let Some(name) = current {
+        if hops > 64 {
+            return None;
+        }
+        hops += 1;
+        let ancestor = context.class_table.get(&name)?;
+        if let Some(m) = ancestor.methods.get(method_name) {
+            return Some(m);
+        }
+        current = ancestor.parent_name.clone();
+    }
+    None
 }
 
 /// Whether the class or any of its ancestors declares the method.
 ///
 /// The class being checked is not yet in the class table (it is registered
 /// after the check runs), so its own methods are consulted first via `ce`.
-fn class_or_ancestor_has_method(
-    context: &CompileContext,
-    ce: &ClassEntry,
-    method_name: &str,
-) -> bool {
-    if ce.methods.contains_key(method_name) {
-        return true;
-    }
-    let mut current = ce.parent_name.clone();
-    let mut hops = 0;
-    while let Some(name) = current {
-        if hops > 64 {
-            break;
-        }
-        hops += 1;
-        let Some(ancestor) = context.class_table.get(&name) else {
-            return false;
-        };
-        if ancestor.methods.contains_key(method_name) {
-            return true;
-        }
-        current = ancestor.parent_name.clone();
-    }
-    false
-}
-
 /// Enforce PHP 8.1 final class constants: a child class may not redeclare a
 /// constant that any ancestor declared `final`. Walks the parent chain in the
 /// compile-time class table (parents must be defined before children, as in Zend).
@@ -822,7 +891,24 @@ fn compile_class_property(
     let prop_name = token.value.as_ref().unwrap().as_str();
     let prop_name = prop_name.strip_prefix('$').unwrap_or(prop_name).to_string();
 
+    // PHP 8.1: readonly applies only to non-static, defaultless properties
+    // (promoted constructor properties are exempt from the default-value rule
+    // and are registered through a different path).
+    if is_readonly && is_static {
+        return Err(format!(
+            "Readonly property {}::$${} cannot be static",
+            ce.name, prop_name
+        ));
+    }
+
     let peek = lexer.next_token()?;
+    if is_readonly && peek.token_type == TokenType::T_EQUAL {
+        return Err(format!(
+            "Readonly property {}::$${} cannot have default value",
+            ce.name, prop_name
+        ));
+    }
+
     let mut next = if peek.token_type == TokenType::T_EQUAL {
         let (default_val, after) = eval_class_default_expr(lexer, context)?;
         if is_static {

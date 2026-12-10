@@ -7,6 +7,18 @@ use crate::engine::types::{Bucket, PhpArray, PhpString, Val};
 use crate::engine::vm::execute_data::clone_val;
 use std::collections::HashMap;
 
+/// Copy a bucket into `dest`, keeping the destination's hash index in sync
+/// with its bucket list.
+fn copy_bucket(dest: &mut PhpArray, bucket: &Bucket) {
+    let _ = crate::engine::hash::hash_add_or_update(
+        dest,
+        bucket.key.as_deref(),
+        bucket.h,
+        clone_val(&bucket.val),
+        0,
+    );
+}
+
 /// Optimized array with pre-allocation and efficient operations
 #[derive(Debug)]
 pub struct OptimizedArray {
@@ -27,8 +39,6 @@ impl OptimizedArray {
     pub fn with_capacity(capacity: usize) -> Self {
         let mut array = Self::new();
         array.inner.ar_data.reserve(capacity);
-        array.inner.n_table_size = capacity.next_power_of_two() as u32;
-        array.inner.n_table_mask = !(array.inner.n_table_size - 1);
         array
     }
 
@@ -36,14 +46,7 @@ impl OptimizedArray {
     #[inline]
     pub fn push(&mut self, value: Val) {
         let idx = self.inner.n_next_free_element;
-        let bucket = Bucket {
-            val: value,
-            h: idx as u64,
-            key: None,
-        };
-        self.inner.ar_data.push(bucket);
-        self.inner.n_num_used += 1;
-        self.inner.n_num_of_elements += 1;
+        let _ = crate::engine::hash::hash_add_or_update(&mut self.inner, None, idx as u64, value, 0);
         self.inner.n_next_free_element += 1;
     }
 
@@ -57,40 +60,24 @@ impl OptimizedArray {
             .or_insert_with(|| key.to_string());
 
         let key_php = PhpString::new(key, false);
-        let bucket = Bucket {
-            val: value,
-            h: key_hash,
-            key: Some(Box::new(key_php)),
-        };
-
-        self.inner.ar_data.push(bucket);
-        self.inner.n_num_used += 1;
-        self.inner.n_num_of_elements += 1;
+        let _ = crate::engine::hash::hash_add_or_update(
+            &mut self.inner,
+            Some(&key_php),
+            0,
+            value,
+            0,
+        );
     }
 
     /// Fast lookup with caching
     pub fn get(&self, key: &str) -> Option<&Val> {
-        let key_hash = self.fast_hash(key.as_bytes());
-
-        for bucket in &self.inner.ar_data {
-            if let Some(ref bucket_key) = bucket.key
-                && bucket.h == key_hash
-                && bucket_key.as_str() == key
-            {
-                return Some(&bucket.val);
-            }
-        }
-
-        None
+        crate::engine::hash::hash_find_str(&self.inner, key)
     }
 
     /// Fast numeric index lookup
     #[inline]
     pub fn get_index(&self, index: u64) -> Option<&Val> {
-        self.inner
-            .ar_data
-            .get(index as usize)
-            .map(|bucket| &bucket.val)
+        crate::engine::hash::hash_index_find(&self.inner, index)
     }
 
     /// Fast array merge operation
@@ -98,23 +85,9 @@ impl OptimizedArray {
         self.inner.ar_data.reserve(other.inner.ar_data.len());
 
         for bucket in &other.inner.ar_data {
-            let mut new_bucket = Bucket {
-                val: clone_val(&bucket.val),
-                h: bucket.h,
-                key: None,
-            };
-
-            // Clone string key if present
-            if let Some(ref key) = bucket.key {
-                let key_str = key.as_str();
-                new_bucket.key = Some(Box::new(PhpString::new(key_str, false)));
-            }
-
-            self.inner.ar_data.push(new_bucket);
+            copy_bucket(&mut self.inner, bucket);
         }
 
-        self.inner.n_num_used += other.inner.n_num_used;
-        self.inner.n_num_of_elements += other.inner.n_num_of_elements;
         self.inner.n_next_free_element = self
             .inner
             .n_next_free_element
@@ -148,10 +121,7 @@ impl OptimizedArray {
 
     /// Clear array efficiently
     pub fn clear(&mut self) {
-        self.inner.ar_data.clear();
-        self.inner.n_num_used = 0;
-        self.inner.n_num_of_elements = 0;
-        self.inner.n_next_free_element = 0;
+        crate::engine::hash::hash_clear(&mut self.inner);
         self.string_cache.clear();
     }
 
@@ -168,12 +138,9 @@ impl OptimizedArray {
     /// Optimize memory layout
     pub fn compact(&mut self) {
         // Remove deleted entries and compact memory
-        self.inner.ar_data.retain(|bucket| {
+        crate::engine::hash::hash_retain(&mut self.inner, |bucket| {
             !matches!(bucket.val.get_type(), crate::engine::types::PhpType::Undef)
         });
-
-        self.inner.n_num_used = self.inner.ar_data.len() as u32;
-        self.inner.n_num_of_elements = self.inner.n_num_used;
 
         // Shrink capacity if needed
         if self.inner.ar_data.capacity() > self.inner.ar_data.len() * 2 {
@@ -259,11 +226,8 @@ impl ArrayOps {
                 new_bucket.key = Some(Box::new(PhpString::new(key.as_str(), false)));
             }
 
-            result.inner.ar_data.push(new_bucket);
+            copy_bucket(&mut result.inner, &new_bucket);
         }
-
-        result.inner.n_num_used = result.inner.ar_data.len() as u32;
-        result.inner.n_num_of_elements = result.inner.n_num_used;
 
         result
     }
@@ -276,21 +240,8 @@ impl ArrayOps {
             let mut new_array = OptimizedArray::with_capacity(chunk.len());
 
             for bucket in chunk {
-                let mut new_bucket = Bucket {
-                    val: clone_val(&bucket.val),
-                    h: bucket.h,
-                    key: None,
-                };
-
-                if let Some(ref key) = bucket.key {
-                    new_bucket.key = Some(Box::new(PhpString::new(key.as_str(), false)));
-                }
-
-                new_array.inner.ar_data.push(new_bucket);
+                copy_bucket(&mut new_array.inner, bucket);
             }
-
-            new_array.inner.n_num_used = new_array.inner.ar_data.len() as u32;
-            new_array.inner.n_num_of_elements = new_array.inner.n_num_used;
 
             result.push(new_array);
         }
@@ -317,12 +268,9 @@ impl ArrayOps {
                     new_bucket.key = Some(Box::new(PhpString::new(key.as_str(), false)));
                 }
 
-                result.inner.ar_data.push(new_bucket);
+                copy_bucket(&mut result.inner, &new_bucket);
             }
         }
-
-        result.inner.n_num_used = result.inner.ar_data.len() as u32;
-        result.inner.n_num_of_elements = result.inner.n_num_used;
 
         result
     }
@@ -346,11 +294,8 @@ impl ArrayOps {
                 new_bucket.key = Some(Box::new(PhpString::new(key.as_str(), false)));
             }
 
-            result.inner.ar_data.push(new_bucket);
+            copy_bucket(&mut result.inner, &new_bucket);
         }
-
-        result.inner.n_num_used = result.inner.ar_data.len() as u32;
-        result.inner.n_num_of_elements = result.inner.n_num_used;
 
         result
     }

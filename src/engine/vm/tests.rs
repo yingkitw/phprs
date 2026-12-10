@@ -12,7 +12,7 @@ fn run_php_code(code: &str) -> (PhpResult, String) {
     crate::php::output::php_output_start().unwrap();
     let mut ed = ExecuteData::new();
     ed.function_table = Some(std::sync::Arc::new(ft));
-    let result = execute_ex(&mut ed, &op_array);
+    let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
     let output = crate::php::output::php_output_end().unwrap();
     (result, output)
 }
@@ -78,7 +78,7 @@ fn test_execute_empty() {
     let op_array = OpArray::new("test.php".to_string());
     let mut execute_data = ExecuteData::new();
 
-    let result = execute_ex(&mut execute_data, &op_array);
+    let result = execute_ex(&mut execute_data, &std::sync::Arc::new(op_array));
     // Empty op array should execute successfully
     assert!(matches!(result, PhpResult::Success));
 }
@@ -104,7 +104,7 @@ fn test_vm_assign_and_resolve_variable() {
     ));
 
     let mut ed = ExecuteData::new();
-    let result = execute_ex(&mut ed, &op_array);
+    let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
     assert!(matches!(result, PhpResult::Success));
     // Verify variable is in symbol table
     let val = ed.get_var("x");
@@ -137,7 +137,7 @@ fn test_vm_add_with_temp_vars() {
 
     crate::php::output::php_output_start().unwrap();
     let mut ed = ExecuteData::new();
-    let result = execute_ex(&mut ed, &op_array);
+    let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
     let output = crate::php::output::php_output_end().unwrap();
     assert!(matches!(result, PhpResult::Success));
     assert_eq!(output, "30");
@@ -184,7 +184,7 @@ fn test_vm_variable_in_expression() {
 
     crate::php::output::php_output_start().unwrap();
     let mut ed = ExecuteData::new();
-    let result = execute_ex(&mut ed, &op_array);
+    let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
     let output = crate::php::output::php_output_end().unwrap();
     assert!(matches!(result, PhpResult::Success));
     assert_eq!(output, "8");
@@ -220,7 +220,7 @@ fn test_vm_builtin_strlen() {
 
     crate::php::output::php_output_start().unwrap();
     let mut ed = ExecuteData::new();
-    let result = execute_ex(&mut ed, &op_array);
+    let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
     let output = crate::php::output::php_output_end().unwrap();
     assert!(matches!(result, PhpResult::Success));
     assert_eq!(output, "5");
@@ -552,7 +552,7 @@ fn test_builtin_call_inside_user_function_via_compile_file() {
     crate::php::output::php_output_start().unwrap();
     let mut ed = ExecuteData::new();
     ed.function_table = Some(std::sync::Arc::new(ft));
-    let result = execute_ex(&mut ed, &op_array);
+    let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
     let output = crate::php::output::php_output_end().unwrap();
     assert!(matches!(result, crate::engine::types::PhpResult::Success));
     assert_eq!(output, "1\ndone\n");

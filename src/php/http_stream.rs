@@ -27,8 +27,11 @@ impl HttpStream {
 
     /// Fetch URL content (blocking)
     fn fetch_url(url: &str) -> Result<Vec<u8>, String> {
-        // Create a runtime for blocking operation
-        let rt = tokio::runtime::Runtime::new()
+        // Create a runtime for blocking operation. A current-thread runtime
+        // is enough for a single request and avoids spawning worker threads.
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
             .map_err(|e| format!("Failed to create runtime: {}", e))?;
 
         rt.block_on(async {

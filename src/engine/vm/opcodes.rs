@@ -119,7 +119,7 @@ impl Op {
 }
 
 /// Op array (compiled script)
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct OpArray {
     pub ops: Vec<Op>,
     pub vars: Vec<Val>, // Variables

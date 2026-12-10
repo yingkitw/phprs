@@ -14,7 +14,7 @@ fn run_php(code: &str) -> Result<(PhpResult, String), String> {
     phprs::php::output::php_output_start().map_err(|e| e.to_string())?;
     let mut ed = ExecuteData::new();
     ed.function_table = Some(Arc::new(ft));
-    let result = execute_ex(&mut ed, &op_array);
+    let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
     let output = phprs::php::output::php_output_end().map_err(|e| e.to_string())?;
     Ok((result, output))
 }
@@ -277,7 +277,7 @@ fn test_throw_in_include_caught_by_includer() {
     phprs::php::output::php_output_start().expect("output");
     let mut ed = ExecuteData::new();
     ed.function_table = Some(Arc::new(ft));
-    let result = execute_ex(&mut ed, &op_array);
+    let result = execute_ex(&mut ed, &std::sync::Arc::new(op_array));
     let output = phprs::php::output::php_output_end().expect("output end");
     assert!(matches!(result, PhpResult::Success), "result: {result:?}");
     assert_eq!(output.trim(), "include caught: from include");

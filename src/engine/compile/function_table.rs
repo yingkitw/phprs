@@ -4,11 +4,16 @@
 
 use crate::engine::vm::OpArray;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Function table for storing compiled functions
-#[derive(Debug)]
+///
+/// Compiled op arrays are stored behind an `Arc` so that calling a function
+/// does not have to copy its op array: the VM installs the caller's op array
+/// into the frame with a refcount bump.
+#[derive(Debug, Clone)]
 pub struct FunctionTable {
-    functions: HashMap<String, OpArray>,
+    functions: HashMap<String, Arc<OpArray>>,
 }
 
 impl FunctionTable {
@@ -22,13 +27,18 @@ impl FunctionTable {
     /// Function names are stored in lowercase for case-insensitive lookup
     pub fn store_function(&mut self, name: &str, op_array: OpArray) {
         let lower_name = name.to_lowercase();
-        self.functions.insert(lower_name, op_array);
+        self.functions.insert(lower_name, Arc::new(op_array));
     }
 
     /// Look up a function by name (case-insensitive)
-    pub fn lookup_function(&self, name: &str) -> Option<&OpArray> {
-        let lower_name = name.to_lowercase();
-        self.functions.get(&lower_name)
+    pub fn lookup_function(&self, name: &str) -> Option<&Arc<OpArray>> {
+        // Names are stored lowercased. Avoid allocating a lowercased copy
+        // for the common case where the caller already spells it that way.
+        if name.bytes().any(|b| b.is_ascii_uppercase()) {
+            self.functions.get(&name.to_lowercase())
+        } else {
+            self.functions.get(name)
+        }
     }
 
     /// Check if a function exists
@@ -52,7 +62,8 @@ impl FunctionTable {
     /// Apply an in-place transform to every stored function/closure op array.
     pub fn for_each_op_array_mut(&mut self, mut f: impl FnMut(&mut OpArray)) {
         for op_array in self.functions.values_mut() {
-            f(op_array);
+            // `Arc::make_mut` clones the op array only when it is shared.
+            f(Arc::make_mut(op_array));
         }
     }
 }
@@ -69,8 +80,13 @@ pub fn merge_into_execute_data(
         Some(arc) => {
             let owned = Arc::downcast::<FunctionTable>(arc)
                 .expect("function_table must hold FunctionTable");
-            let mut base = Arc::try_unwrap(owned)
-                .expect("function_table Arc must be uniquely owned during merge");
+            // `try_unwrap` fails when another handle to the table is alive.
+            // That happens if a caller kept a clone across an `include`, so
+            // fall back to copying the table rather than panicking.
+            let mut base = match Arc::try_unwrap(owned) {
+                Ok(table) => table,
+                Err(shared) => (*shared).clone(),
+            };
             base.merge(incoming);
             base
         }
