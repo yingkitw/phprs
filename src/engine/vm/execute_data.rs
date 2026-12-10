@@ -134,7 +134,12 @@ pub struct ExecuteData {
     /// SPL autoload function names (registered by spl_autoload_register())
     pub autoload_functions: Vec<String>,
     /// Temp slot for foreach key when iterating `as $key => $value` (set by FeReset).
-    pub fe_key_slot: Option<u32>,
+    /// Foreach key slots keyed by iterator slot: each loop's FeFetch looks up
+    /// its own iterator slot, so nested foreach loops cannot clobber each
+    /// other (a single global slot was overwritten by inner loops and never
+    /// restored — outer keys froze). Recursive frames reuse identical slot
+    /// numbers from the same op array, making collisions value-identical.
+    pub fe_key_slots: std::collections::HashMap<usize, u32>,
     /// Script-level globals snapshot (shared across function calls).
     pub global_script_table: Option<crate::engine::types::PhpArray>,
     /// Names imported via `global $name` in the current function scope.
@@ -216,7 +221,7 @@ impl ExecuteData {
             ref_caller_scope: None,
             ref_param_bindings: std::collections::HashMap::new(),
             autoload_functions: Vec::new(),
-            fe_key_slot: None,
+            fe_key_slots: std::collections::HashMap::new(),
             global_script_table: None,
             global_imports: std::collections::HashSet::new(),
             session_active: false,

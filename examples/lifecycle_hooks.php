@@ -8,7 +8,13 @@ register_shutdown_function(function() { echo "closeDb\n"; });
 
 // 2. Autoloaders fire when an unknown class is instantiated.
 spl_autoload_register(function($class) { echo "autoload:" . $class . "\n"; });
-$x = new NotYetDefined();
+try {
+    $x = new NotYetDefined();
+} catch (Error $e) {
+    // PHP semantics: after the autoload chain fails, instantiation is a
+    // catchable Error — not a silent hollow object.
+    echo "not-found:" . $e->getMessage() . "\n";
+}
 
 // 3. A user error handler intercepts trigger_error diagnostics.
 set_error_handler(function($errno, $errstr) { echo "caught:" . $errstr . "\n"; });

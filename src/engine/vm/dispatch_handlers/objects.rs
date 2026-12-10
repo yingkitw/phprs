@@ -86,6 +86,21 @@ pub fn execute_new_obj(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRe
         }
     }
 
+    // PHP semantics: instantiating a class that no autoloader defined is a
+    // catchable Error ("Class not found"), not a silent hollow object.
+    // Built-in classes and standard throwables are exempt — they are valid
+    // without a class-table entry.
+    if !execute_data.class_table.contains_key(cn)
+        && !class_methods::builtin_class_names().any(|n| n == cn)
+        && !crate::engine::vm::exception_dispatch::is_standard_throwable(cn)
+    {
+        return Ok(crate::engine::vm::exception_dispatch::raise_error(
+            execute_data,
+            "Error",
+            &format!("Class \"{}\" not found", cn),
+        ));
+    }
+
     let mut obj = crate::engine::types::PhpObject::new(cn);
     if let Some(ce) = execute_data.class_table.get(cn) {
         for (prop_name, prop_val) in &ce.default_properties {

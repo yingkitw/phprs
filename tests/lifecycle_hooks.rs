@@ -146,17 +146,23 @@ echo "body";
 
 #[test]
 fn test_closure_autoloader_and_error_handler() {
+    // Since the class-not-found fix, instantiating a class no autoloader
+    // defined raises a catchable Error — caught here so the script succeeds.
     let (r, out) = run_php(
         r#"<?php
 spl_autoload_register(function($c) { echo "A:" . $c; });
-$x = new Missing();
+try {
+    $x = new Missing();
+} catch (Error $e) {
+    echo "|E";
+}
 set_error_handler(function($n, $s) { echo "|H:" . $s; });
 trigger_error("boom");
 "#,
     )
     .expect("compile+run");
     assert!(matches!(r, PhpResult::Success), "result: {r:?}");
-    assert_eq!(out, "A:Missing|H:boom");
+    assert_eq!(out, "A:Missing|E|H:boom");
 }
 
 // --- exception handler -----------------------------------------------------
@@ -187,4 +193,39 @@ try { throw new Exception("x"); } catch (Exception $e) { echo "caught"; }
     .expect("compile+run");
     assert!(matches!(r, PhpResult::Success), "result: {r:?}");
     assert_eq!(out, "caught", "caught exceptions must not reach the global handler");
+}
+
+// --- class-not-found is a catchable Error ------------------------------------
+
+#[test]
+fn test_missing_class_instantiation_is_catchable_error() {
+    let (r, out) = run_php(
+        r#"<?php
+try {
+    $x = new Missing();
+    echo "no-error";
+} catch (Error $e) {
+    echo "caught:" . $e->getMessage();
+}
+"#,
+    )
+    .expect("compile+run");
+    assert_eq!(out, r#"caught:Class "Missing" not found"#);
+    let _ = r;
+}
+
+#[test]
+fn test_defined_class_instantiation_unaffected() {
+    let (r, out) = run_php(
+        r#"<?php
+class P { public $x = 5; }
+$p = new P();
+echo $p->x;
+$d = new DateTime();
+echo "|dt-ok";
+"#,
+    )
+    .expect("compile+run");
+    assert!(matches!(r, PhpResult::Success), "result: {r:?}");
+    assert_eq!(out, "5|dt-ok");
 }

@@ -15,6 +15,12 @@ pub(crate) fn make_bool(val: bool) -> Val {
     )
 }
 
+// PHP call binding intrinsically needs all eight inputs (positional args,
+// parallel named/by-ref arrays, variadic, param defaults). A CallArgs bundle
+// was considered and rejected: 23 call sites each construct these from
+// different local shapes, so the bundle would add conversion noise without
+// removing the arity.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn bind_call_args<S: AsRef<str>>(
     execute_data: &mut ExecuteData,
     param_names: &[S],

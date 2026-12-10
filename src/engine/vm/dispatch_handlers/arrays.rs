@@ -52,13 +52,50 @@ pub fn execute_fe_reset(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
     let Some(iter_slot) = result_slot(op) else {
         return Ok(ExecResult::Continue);
     };
-    execute_data.fe_key_slot = super::arrays::temp_slot_index(&op.op2).map(|s| s as u32);
+    if let Some(ks) = super::arrays::temp_slot_index(&op.op2) {
+        execute_data.fe_key_slots.insert(iter_slot, ks as u32);
+    }
     if matches!(arr.value, PhpValue::Array(_)) {
         execute_data.set_temp(iter_slot, Val::new(PhpValue::Long(0), PhpType::Long));
-    } else if matches!(arr.value, PhpValue::Object(_)) {
-        // For objects (including Generator), store the object itself as the iterator.
-        // FeFetch will dispatch to the appropriate method calls.
-        execute_data.set_temp(iter_slot, arr);
+    } else if let PhpValue::Object(ref obj) = arr.value {
+        if obj.class_name == "Generator" {
+            // Generators keep the object itself as the iterator; FeFetch
+            // dispatches to the appropriate method calls.
+            execute_data.set_temp(iter_slot, arr.clone());
+        } else {
+            // PHP semantics: foreach over a plain object iterates its visible
+            // properties. Object storage is an unordered HashMap (types.rs is a
+            // mature module), so the snapshot iterates in sorted-key order —
+            // a documented deviation from PHP's insertion order. Position is
+            // tracked in a hidden null-byte-keyed element of the snapshot, so
+            // no side table is needed and nested frames can't collide.
+            let mut keys: Vec<&String> = obj.properties.keys().collect();
+            keys.sort();
+            let mut snap = crate::engine::types::PhpArray::new();
+            for k in keys {
+                let key_zs = crate::engine::string::string_init(k, false);
+                let _ = crate::engine::hash::hash_add_or_update(
+                    &mut snap,
+                    Some(&key_zs),
+                    0,
+                    clone_val(obj.properties.get(k).unwrap()),
+                    0,
+                );
+            }
+            let pos_key = crate::engine::string::string_init("\0fe_pos", false);
+            let _ = crate::engine::hash::hash_add_or_update(
+                &mut snap,
+                Some(&pos_key),
+                0,
+                Val::new(PhpValue::Long(0), PhpType::Long),
+                0,
+            );
+            snap.n_next_free_element = snap.ar_data.len() as i64;
+            execute_data.set_temp(
+                iter_slot,
+                Val::new(PhpValue::Array(Box::new(snap)), PhpType::Array),
+            );
+        }
     }
     Ok(ExecResult::Continue)
 }
@@ -82,6 +119,60 @@ pub fn execute_fe_fetch(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
         return Ok(ExecResult::Jump(op.extended_value));
     }
 
+    // Plain objects iterate their property snapshot materialized by FeReset.
+    if matches!(arr.value, PhpValue::Object(_)) {
+        let iter_val = execute_data.get_temp(iter_slot);
+        let PhpValue::Array(ref snap) = iter_val.value else {
+            return Ok(ExecResult::Jump(op.extended_value));
+        };
+        let mut pos = 0usize;
+        let mut entries: Vec<(Option<Box<crate::engine::types::PhpString>>, crate::engine::types::Val)> =
+            Vec::new();
+        for bucket in &snap.ar_data {
+            if let Some(ref k) = bucket.key {
+                if k.as_str() == "\0fe_pos" {
+                    if let PhpValue::Long(p) = bucket.val.value {
+                        pos = p as usize;
+                    }
+                    continue;
+                }
+                entries.push((Some(k.clone()), clone_val(&bucket.val)));
+            } else {
+                entries.push((None, clone_val(&bucket.val)));
+            }
+        }
+        if pos >= entries.len() {
+            return Ok(ExecResult::Jump(op.extended_value));
+        }
+        let (key_zs, elem) = &entries[pos];
+        execute_data.set_temp(value_slot, clone_val(elem));
+        if let Some(key_slot) = execute_data.fe_key_slots.get(&iter_slot).copied() {
+            let key_val = if let Some(k) = key_zs {
+                Val::new(
+                    PhpValue::String(Box::new(crate::engine::string::string_init(k.as_str(), false))),
+                    PhpType::String,
+                )
+            } else {
+                Val::new(PhpValue::Long(pos as i64), PhpType::Long)
+            };
+            execute_data.set_temp(key_slot as usize, key_val);
+        }
+        // Advance the hidden position inside the snapshot.
+        let mut snap_mut = (**snap).clone();
+        for bucket in snap_mut.ar_data.iter_mut() {
+            if let Some(ref k) = bucket.key
+                && k.as_str() == "\0fe_pos"
+            {
+                bucket.val = Val::new(PhpValue::Long((pos + 1) as i64), PhpType::Long);
+            }
+        }
+        execute_data.set_temp(
+            iter_slot,
+            Val::new(PhpValue::Array(Box::new(snap_mut)), PhpType::Array),
+        );
+        return Ok(ExecResult::Continue);
+    }
+
     let PhpValue::Array(arr) = &arr.value else {
         return Ok(ExecResult::Jump(op.extended_value));
     };
@@ -103,7 +194,7 @@ pub fn execute_fe_fetch(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecR
     let elem = clone_val(&bucket.val);
     execute_data.set_temp(value_slot, elem);
 
-    if let Some(key_slot) = execute_data.fe_key_slot {
+    if let Some(key_slot) = execute_data.fe_key_slots.get(&iter_slot).copied() {
         let key_val = if let Some(ref key_zs) = bucket.key {
             Val::new(
                 PhpValue::String(Box::new(crate::engine::string::string_init(

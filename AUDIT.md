@@ -539,3 +539,7 @@ in a user-driven refactor completed this session:
 Remaining from finding #3: inline `#[cfg(test)]` coverage in the remaining
 dispatch_handlers.rs code is still thin; the file is still the largest single
 module but no longer critically so.
+
+## 2026-12-10 — Dead opcode handlers discovered during coverage work
+
+Coverage analysis of `dispatch_handlers/variables.rs` (persistently ~49% despite direct tests) revealed the cause: the `IsSet` (55) and `Empty` (56) opcodes exist in the enum and dispatch table but **the compiler never emits them** — `isset()`/`empty()` are implemented as builtins (`builtins/variables.rs`, Domain::Variables) reached through the function-call path. `execute_is_set`/`execute_empty` are dead-in-practice handlers. Same class as the previously documented no-op opcodes. Options (future): emit the opcodes as fast paths in the compiler, or remove handlers and document as no-op opcodes. Not churned now per mature-module policy.
