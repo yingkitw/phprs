@@ -7,7 +7,7 @@ Use phprs to run PHP CLI scripts, try PHP snippets in a local playground, or exp
 [![Rust](https://img.shields.io/badge/rust-2024-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
-[![Tests](https://img.shields.io/badge/tests-821%20passing-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/tests-837%20passing-brightgreen.svg)]()
 
 ---
 
@@ -55,7 +55,7 @@ The project is primarily a research and engineering playground: it proves PHP se
 - 🔤 **ctype & filter** — `ctype_alnum`/`ctype_alpha`/`ctype_digit`/…, `filter_var` with integer filter ids (`FILTER_VALIDATE_*` / `FILTER_SANITIZE_*` constants are **not** defined; pass the numeric id).
 - 🌐 **Development playground** — `phprs serve` for local PHP snippets over a JSON API.
 - 📦 **PHP package manager** — install packages from Packagist / private Composer repositories.
-- 🧪 **Extensive test suite** — 821 workspace tests pass (`cargo test --workspace`); root PHP examples + framework entrypoints covered; `tests/exception_propagation.rs`, `tests/string_interpolation.rs`, `tests/php8x_features.rs`, `tests/instanceof_operator.rs`, `tests/parent_scope_calls.rs`, and `tests/constructor_promotion.rs` document the recent surfaces (cross-frame try/catch, complex `"{$expr}"` / `"$arr[key]"`, final class constants, `__unset`, Fibers, SPL classes, Generators, `instanceof`, `parent::` scope calls, constructor property promotion).
+- 🧪 **Extensive test suite** — 837 workspace tests pass (`cargo test --workspace`); root PHP examples + framework entrypoints covered; `tests/exception_propagation.rs`, `tests/string_interpolation.rs`, `tests/php8x_features.rs`, `tests/instanceof_operator.rs`, `tests/parent_scope_calls.rs`, and `tests/constructor_promotion.rs` document the recent surfaces (cross-frame try/catch, complex `"{$expr}"` / `"$arr[key]"`, final class constants, `__unset`, Fibers, SPL classes, Generators, `instanceof`, `parent::` scope calls, constructor property promotion).
 - 🔌 **Embeddable library** — use `phprs` as a crate in Rust projects.
 
 ## Why phprs? The Rust Advantage
@@ -65,7 +65,7 @@ PHP powers much of the web; many production runtimes are implemented in C and C+
 - **Safer by construction (Rust)**: Memory errors that plague C/C++ code are largely ruled out in safe Rust; the interpreter still has correctness and parity work ahead.
 - **A performance-minded design**: Opcode dispatch, JIT hooks, and LLVM for the host binary — without promising a given speedup over Zend until we publish reproducible benchmarks.
 - **Concurrency-friendly host code**: Rust’s type system helps avoid data races in the engine itself; PHP’s shared mutable runtime model is still evolving in phprs.
-- **Test-backed**: 821 workspace tests; every root `examples/*.php` runs in `tests/examples_runtime.rs`; framework demos (WordPress, CodeIgniter, Drupal) have entrypoint tests; Rust demos compile via `build_rust_examples`.
+- **Test-backed**: 837 workspace tests; every root `examples/*.php` runs in `tests/examples_runtime.rs`; framework demos (WordPress, CodeIgniter, Drupal) have entrypoint tests; Rust demos compile via `build_rust_examples`.
 
 **phprs** brings PHP into the future by:
 

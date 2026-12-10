@@ -1,8 +1,8 @@
 use super::*;
-use crate::engine::hash::{hash_add_or_update, hash_init};
-use crate::engine::string::string_init;
-use crate::engine::types::{PhpType, PhpValue, Val};
-use crate::engine::vm::ExecuteData;
+use crate::php::kit::{hash_add_or_update, hash_init};
+use crate::php::kit::string_init;
+use crate::php::kit::{PhpType, PhpValue, Val};
+use crate::php::kit::ExecuteData;
 
 #[test]
 fn session_start_binds_session_superglobal() {
@@ -12,7 +12,7 @@ fn session_start_binds_session_superglobal() {
     let mut ed = ExecuteData::new();
     assert!(session_start(&mut ed).unwrap());
     ed.set_var("_SESSION", {
-        let mut arr = crate::engine::types::PhpArray::new();
+        let mut arr = crate::php::kit::PhpArray::new();
         hash_init(&mut arr, 8);
         let key = string_init("user", false);
         let _ = hash_add_or_update(
@@ -37,7 +37,7 @@ fn session_start_binds_session_superglobal() {
     let loaded = ed2.get_var("_SESSION");
     if let PhpValue::Array(ref arr) = loaded.value {
         let key = string_init("user", false);
-        let found = crate::engine::hash::hash_find(arr, &key);
+        let found = crate::php::kit::hash_find(arr, &key);
         assert!(found.is_some());
     } else {
         panic!("expected array _SESSION");

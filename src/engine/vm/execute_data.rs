@@ -118,6 +118,9 @@ pub struct ExecuteData {
     pub exception_handler: Option<String>,
     /// Shutdown function names (registered by register_shutdown_function())
     pub shutdown_functions: Vec<String>,
+    /// Re-entrancy depth of `execute_ex` (includes recurse through it).
+    /// Shutdown functions fire only when the outermost frame unwinds.
+    pub vm_depth: usize,
     /// Late static binding: the class that was actually called (for static:: resolution)
     pub called_class: Option<String>,
     /// Stack for nested function call argument tracking (InitFCall pushes, DoFCall pops)
@@ -206,6 +209,7 @@ impl ExecuteData {
             error_handler: None,
             exception_handler: None,
             shutdown_functions: Vec::new(),
+            vm_depth: 0,
             called_class: None,
             call_arg_stack: Vec::new(),
             call_arg_by_ref: Vec::new(),

@@ -5,9 +5,9 @@
 #[cfg(test)]
 mod tests;
 
-use crate::engine::hash::hash_add_or_update;
-use crate::engine::string::string_init;
-use crate::engine::types::{PhpArray, PhpType, PhpValue, Val};
+use crate::php::kit::hash_add_or_update;
+use crate::php::kit::string_init;
+use crate::php::kit::{PhpArray, PhpType, PhpValue, Val};
 
 /// Register a variable in the symbol table
 ///
@@ -38,8 +38,8 @@ pub fn php_register_variable(
     );
 
     match result {
-        crate::engine::types::PhpResult::Success => Ok(()),
-        crate::engine::types::PhpResult::Failure => Err("Failed to register variable".to_string()),
+        crate::php::kit::PhpResult::Success => Ok(()),
+        crate::php::kit::PhpResult::Failure => Err("Failed to register variable".to_string()),
     }
 }
 

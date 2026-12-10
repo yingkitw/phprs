@@ -6,11 +6,11 @@
 #[cfg(test)]
 mod tests;
 
-use crate::engine::hash::{hash_add_or_update, hash_init};
-use crate::engine::operators::zval_get_string;
-use crate::engine::string::string_init;
-use crate::engine::types::{PhpArray, PhpType, PhpValue, Val};
-use crate::engine::vm::execute_data::ExecuteData;
+use crate::php::kit::{hash_add_or_update, hash_init};
+use crate::php::kit::zval_get_string;
+use crate::php::kit::string_init;
+use crate::php::kit::{PhpArray, PhpType, PhpValue, Val};
+use crate::php::kit::ExecuteData;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -107,15 +107,15 @@ fn val_to_json_value(val: &Val) -> serde_json::Value {
         PhpType::True => serde_json::Value::Bool(true),
         PhpType::False => serde_json::Value::Bool(false),
         PhpType::Long => serde_json::Value::Number(serde_json::Number::from(
-            crate::engine::operators::zval_get_long(val),
+            crate::php::kit::zval_get_long(val),
         )),
         PhpType::Double => {
-            serde_json::Number::from_f64(crate::engine::operators::zval_get_double(val))
+            serde_json::Number::from_f64(crate::php::kit::zval_get_double(val))
                 .map(serde_json::Value::Number)
                 .unwrap_or(serde_json::Value::Null)
         }
         PhpType::String => serde_json::Value::String(
-            crate::engine::operators::zval_get_string(val)
+            crate::php::kit::zval_get_string(val)
                 .as_str()
                 .to_string(),
         ),

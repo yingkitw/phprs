@@ -1,8 +1,8 @@
 //! Unit tests for PHP Variable Handling
 
-use crate::engine::hash::hash_find;
-use crate::engine::string::string_init;
-use crate::engine::types::PhpArray;
+use crate::php::kit::hash_find;
+use crate::php::kit::string_init;
+use crate::php::kit::PhpArray;
 use crate::php::variables::{normalize_variable_name, php_register_variable};
 
 #[test]
@@ -20,7 +20,7 @@ fn test_normalize_variable_name() {
 #[test]
 fn test_php_register_variable() {
     let mut symbol_table = PhpArray::new();
-    crate::engine::hash::hash_init(&mut symbol_table, 8);
+    crate::php::kit::hash_init(&mut symbol_table, 8);
 
     let name = "test_var";
     let value = "42";
@@ -33,7 +33,7 @@ fn test_php_register_variable() {
     assert!(found.is_some());
 
     if let Some(zval) = found {
-        let str_result = crate::engine::operators::zval_get_string(zval);
+        let str_result = crate::php::kit::zval_get_string(zval);
         assert_eq!(str_result.as_str(), "42");
     }
 }
@@ -41,7 +41,7 @@ fn test_php_register_variable() {
 #[test]
 fn test_php_register_variable_normalization() {
     let mut symbol_table = PhpArray::new();
-    crate::engine::hash::hash_init(&mut symbol_table, 8);
+    crate::php::kit::hash_init(&mut symbol_table, 8);
 
     // Register with name containing spaces (should be normalized to underscores)
     let result = php_register_variable("test var", "100", &mut symbol_table);
@@ -53,7 +53,7 @@ fn test_php_register_variable_normalization() {
     assert!(found.is_some());
 
     if let Some(zval) = found {
-        let str_result = crate::engine::operators::zval_get_string(zval);
+        let str_result = crate::php::kit::zval_get_string(zval);
         assert_eq!(str_result.as_str(), "100");
     }
 }
@@ -61,7 +61,7 @@ fn test_php_register_variable_normalization() {
 #[test]
 fn test_php_register_variable_string() {
     let mut symbol_table = PhpArray::new();
-    crate::engine::hash::hash_init(&mut symbol_table, 8);
+    crate::php::kit::hash_init(&mut symbol_table, 8);
 
     let result = php_register_variable("message", "hello", &mut symbol_table);
     assert!(result.is_ok());
@@ -71,7 +71,7 @@ fn test_php_register_variable_string() {
     assert!(found.is_some());
 
     if let Some(zval) = found {
-        let str_result = crate::engine::operators::zval_get_string(zval);
+        let str_result = crate::php::kit::zval_get_string(zval);
         assert_eq!(str_result.as_str(), "hello");
     }
 }

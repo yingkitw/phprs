@@ -3,28 +3,10 @@
 //! PHP compression functions: gzcompress, gzuncompress, gzencode, gzdecode,
 //! gzdeflate, gzinflate
 
-use crate::engine::operators::zval_get_long;
-use crate::engine::operators::zval_get_string;
-use crate::engine::string::string_init;
-use crate::engine::types::{PhpType, PhpValue, Val};
+use crate::php::kit::zval_get_long;
+use crate::php::kit::zval_get_string;
+use crate::php::kit::{PhpValue, Val, bytes_val};
 use std::io::{Read, Write};
-
-#[allow(dead_code)]
-fn string_val(s: &str) -> Val {
-    Val::new(
-        PhpValue::String(Box::new(string_init(s, false))),
-        PhpType::String,
-    )
-}
-
-fn bytes_val(bytes: &[u8]) -> Val {
-    Val::new(
-        PhpValue::String(Box::new(crate::engine::types::PhpString::from_bytes(
-            bytes, false,
-        ))),
-        PhpType::String,
-    )
-}
 
 /// Extract raw bytes from a Val, supporting binary data
 fn zval_get_bytes(val: &Val) -> Vec<u8> {
@@ -163,6 +145,7 @@ pub fn gzinflate(args: &[Val]) -> Result<Val, String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::php::kit::{string_val, PhpType};
     use super::*;
 
     #[test]

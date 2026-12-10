@@ -337,6 +337,8 @@ pub fn execute_ex(
 ) -> PhpResult {
     init_dispatch_table();
 
+    execute_data.vm_depth += 1;
+
     execute_data.op_array = Some(op_array.clone());
     execute_data.current_op = 0;
     apply_script_path_constants(execute_data, op_array);
@@ -490,7 +492,51 @@ pub fn execute_ex(
     };
 
     execute_data.try_stack = saved_try_stack;
+
+    execute_data.vm_depth = execute_data.vm_depth.saturating_sub(1);
+    if execute_data.vm_depth == 0 {
+        run_shutdown_functions(execute_data);
+        run_exception_handler(execute_data);
+    }
     result
+}
+
+/// Invoke callbacks registered via `register_shutdown_function`, in
+/// registration order. PHP semantics: callbacks registered *during*
+/// shutdown also run; failures in one callback do not stop the rest.
+fn run_shutdown_functions(execute_data: &mut ExecuteData) {
+    let mut i = 0;
+    while i < execute_data.shutdown_functions.len() {
+        let name = execute_data.shutdown_functions[i].clone();
+        i += 1;
+        let _ = crate::engine::vm::callable::invoke_user_function(execute_data, &name, &[]);
+    }
+    execute_data.shutdown_functions.clear();
+}
+
+/// Route an exception that no `catch` claimed to the handler registered via
+/// `set_exception_handler`.
+///
+/// PHP semantics: the handler runs with the exception as its only argument
+/// *instead of* the fatal-error report — anything it echoes is part of the
+/// script output, and the script still terminates. Execution after the
+/// `throw` never resumes, and an exception thrown inside the handler is not
+/// re-handled (PHP reports it as fatal, which the caller does when the
+/// pending exception is left in place).
+///
+/// Returns `true` when a handler ran and consumed the pending exception.
+fn run_exception_handler(execute_data: &mut ExecuteData) -> bool {
+    if execute_data.pending_exception.is_none() {
+        return false;
+    }
+    let Some(handler) = execute_data.exception_handler.take() else {
+        return false;
+    };
+    let Some(thrown) = execute_data.pending_exception.take() else {
+        return false;
+    };
+    let _ = crate::engine::vm::callable::invoke_user_function(execute_data, &handler, &[thrown]);
+    true
 }
 
 fn finalize_request(execute_data: &mut ExecuteData) {

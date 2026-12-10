@@ -5,21 +5,10 @@
 //! (`__serialize` / `__unserialize`) require method invocation from builtins,
 //! which is tracked as follow-up work; this module handles the data format.
 
-use crate::engine::hash::hash_add_or_update;
-use crate::engine::operators::{zval_get_double, zval_get_long, zval_get_string};
-use crate::engine::string::string_init;
-use crate::engine::types::{PhpArray, PhpObject, PhpType, PhpValue, Val};
-
-fn long_val(n: i64) -> Val {
-    Val::new(PhpValue::Long(n), PhpType::Long)
-}
-
-fn str_val(s: &str) -> Val {
-    Val::new(
-        PhpValue::String(Box::new(string_init(s, false))),
-        PhpType::String,
-    )
-}
+use crate::php::kit::{hash_add_or_update, long_val, string_val};
+use crate::php::kit::{zval_get_double, zval_get_long, zval_get_string};
+use crate::php::kit::string_init;
+use crate::php::kit::{PhpArray, PhpObject, PhpType, PhpValue, Val};
 
 /// Recursively serialize a Val into the PHP serialization format.
 fn serialize_into(out: &mut String, val: &Val) {
@@ -90,11 +79,11 @@ fn serialize_into(out: &mut String, val: &Val) {
 /// `serialize($value): string`
 pub fn php_serialize(args: &[Val]) -> Result<Val, String> {
     if args.is_empty() {
-        return Ok(str_val(""));
+        return Ok(string_val(""));
     }
     let mut out = String::new();
     serialize_into(&mut out, &args[0]);
-    Ok(str_val(&out))
+    Ok(string_val(&out))
 }
 
 /// Cursor over the serialized byte buffer used during unserialization.
@@ -207,7 +196,7 @@ fn parse_value(cur: &mut Cursor) -> Result<Val, String> {
             let s = std::str::from_utf8(bytes).unwrap_or("").to_string();
             cur.expect(b'"')?;
             cur.expect(b';')?;
-            Ok(str_val(&s))
+            Ok(string_val(&s))
         }
         'a' => {
             cur.expect(b':')?;
@@ -318,7 +307,7 @@ mod tests {
         Val::new(PhpValue::Double(n), PhpType::Double)
     }
     fn mk_str(s: &str) -> Val {
-        str_val(s)
+        string_val(s)
     }
     fn mk_null() -> Val {
         Val::new(PhpValue::Long(0), PhpType::Null)

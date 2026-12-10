@@ -12,6 +12,7 @@ pub mod globals;
 pub mod hash;
 pub mod http_stream;
 pub mod ini;
+pub mod kit;
 pub mod math;
 pub mod mbstring;
 pub mod openssl;

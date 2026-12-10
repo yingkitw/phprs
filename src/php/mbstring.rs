@@ -2,16 +2,9 @@
 //!
 //! PHP mbstring functions for handling multibyte character encodings
 
-use crate::engine::operators::zval_get_string;
-use crate::engine::types::{PhpType, PhpValue, Val};
+use crate::php::kit::zval_get_string;
+use crate::php::kit::{PhpType, PhpValue, Val, string_val};
 use unicode_segmentation::UnicodeSegmentation;
-
-fn string_val(s: &str) -> Val {
-    Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(s, false))),
-        PhpType::String,
-    )
-}
 
 /// mb_strlen($str, $encoding = null) - Get string length with multibyte support
 pub fn mb_strlen(args: &[Val]) -> Result<Val, String> {
@@ -36,7 +29,7 @@ pub fn mb_substr(args: &[Val]) -> Result<Val, String> {
 
     let s = zval_get_string(&args[0]);
     let s_str = s.as_str();
-    let start = crate::engine::operators::zval_get_long(&args[1]) as isize;
+    let start = crate::php::kit::zval_get_long(&args[1]) as isize;
 
     let graphemes: Vec<&str> = s_str.graphemes(true).collect();
     let total = graphemes.len();
@@ -58,7 +51,7 @@ pub fn mb_substr(args: &[Val]) -> Result<Val, String> {
 
     // Handle length
     let end = if args.len() > 2 {
-        let length = crate::engine::operators::zval_get_long(&args[2]) as isize;
+        let length = crate::php::kit::zval_get_long(&args[2]) as isize;
         if length < 0 {
             let abs_length = length.unsigned_abs();
             if abs_length >= total - start {
@@ -117,7 +110,7 @@ pub fn mb_strpos(args: &[Val]) -> Result<Val, String> {
     }
 
     let offset = if args.len() > 2 {
-        let off = crate::engine::operators::zval_get_long(&args[2]) as usize;
+        let off = crate::php::kit::zval_get_long(&args[2]) as usize;
         if off > 0 {
             let graphemes: Vec<&str> = haystack_str.graphemes(true).collect();
             if off >= graphemes.len() {
@@ -135,7 +128,7 @@ pub fn mb_strpos(args: &[Val]) -> Result<Val, String> {
         Some(pos) => {
             let graphemes_before = offset[..pos].graphemes(true).count();
             let base_offset = if args.len() > 2 {
-                crate::engine::operators::zval_get_long(&args[2]).max(0) as usize
+                crate::php::kit::zval_get_long(&args[2]).max(0) as usize
             } else {
                 0
             };
@@ -167,7 +160,7 @@ pub fn mb_strrpos(args: &[Val]) -> Result<Val, String> {
 
     // Handle offset
     let end = if args.len() > 2 {
-        let off = crate::engine::operators::zval_get_long(&args[2]);
+        let off = crate::php::kit::zval_get_long(&args[2]);
         if off < 0 {
             let abs_off = off.unsigned_abs() as usize;
             if abs_off >= graphemes.len() {
@@ -275,8 +268,8 @@ pub fn mb_strimwidth(args: &[Val]) -> Result<Val, String> {
 
     let s = zval_get_string(&args[0]);
     let s_str = s.as_str();
-    let start = crate::engine::operators::zval_get_long(&args[1]) as usize;
-    let width = crate::engine::operators::zval_get_long(&args[2]) as usize;
+    let start = crate::php::kit::zval_get_long(&args[1]) as usize;
+    let width = crate::php::kit::zval_get_long(&args[2]) as usize;
     let trimmarker = if args.len() > 3 {
         zval_get_string(&args[3]).as_str().to_string()
     } else {

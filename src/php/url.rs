@@ -3,32 +3,7 @@
 //! PHP URL functions: parse_url, http_build_query, urlencode, urldecode,
 //! rawurlencode, rawurldecode, parse_str, urldecode
 
-use crate::engine::operators::zval_get_string;
-use crate::engine::string::string_init;
-use crate::engine::types::{PhpType, PhpValue, Val};
-
-fn string_val(s: &str) -> Val {
-    Val::new(
-        PhpValue::String(Box::new(string_init(s, false))),
-        PhpType::String,
-    )
-}
-
-fn make_array(pairs: Vec<(Option<String>, Val)>) -> Val {
-    let mut arr = crate::engine::types::PhpArray::new();
-    for (i, (key, val)) in pairs.into_iter().enumerate() {
-        match key {
-            Some(k) => {
-                let ks = Box::new(string_init(&k, false));
-                let _ = crate::engine::hash::hash_add_or_update(&mut arr, Some(&*ks), 0, val, 0);
-            }
-            None => {
-                let _ = crate::engine::hash::hash_add_or_update(&mut arr, None, i as u64, val, 0);
-            }
-        }
-    }
-    Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array)
-}
+use crate::php::kit::{assoc, string_init, string_val, zval_get_string, PhpType, PhpValue, Val};
 
 /// parse_url($url, $component = -1)
 ///
@@ -41,7 +16,7 @@ pub fn parse_url(args: &[Val]) -> Result<Val, String> {
 
     let url = zval_get_string(&args[0]).as_str().to_string();
     let component = if args.len() > 1 {
-        crate::engine::operators::zval_get_long(&args[1])
+        crate::php::kit::zval_get_long(&args[1])
     } else {
         -1
     };
@@ -141,7 +116,7 @@ pub fn parse_url(args: &[Val]) -> Result<Val, String> {
         return Ok(Val::new(PhpValue::Long(0), PhpType::False));
     }
 
-    Ok(make_array(pairs))
+    Ok(assoc(pairs))
 }
 
 /// http_build_query($data, $numeric_prefix = "", $arg_separator = "&", $enc_type = PHP_QUERY_RFC1738)
@@ -304,7 +279,7 @@ pub fn parse_str(args: &[Val]) -> Result<Val, String> {
         return Err("parse_str() expects at least 1 argument".to_string());
     }
     let s = zval_get_string(&args[0]).as_str().to_string();
-    let mut arr = crate::engine::types::PhpArray::new();
+    let mut arr = crate::php::kit::PhpArray::new();
 
     for pair in s.split('&') {
         if pair.is_empty() {
@@ -317,7 +292,7 @@ pub fn parse_str(args: &[Val]) -> Result<Val, String> {
         let decoded_val = urldecode_str(val);
         let ks = Box::new(string_init(&decoded_key, false));
         let v = string_val(&decoded_val);
-        let _ = crate::engine::hash::hash_add_or_update(&mut arr, Some(&*ks), 0, v, 0);
+        let _ = crate::php::kit::hash_add_or_update(&mut arr, Some(&*ks), 0, v, 0);
     }
 
     Ok(Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array))
@@ -372,9 +347,9 @@ pub fn get_headers(args: &[Val]) -> Result<Val, String> {
         return Ok(Val::new(PhpValue::Long(0), PhpType::False));
     }
 
-    let mut arr = crate::engine::types::PhpArray::new();
+    let mut arr = crate::php::kit::PhpArray::new();
     for (idx, val) in (0_u64..).zip(headers_list) {
-        let _ = crate::engine::hash::hash_add_or_update(&mut arr, None, idx, val, 0);
+        let _ = crate::php::kit::hash_add_or_update(&mut arr, None, idx, val, 0);
     }
     Ok(Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array))
 }
@@ -427,12 +402,12 @@ mod tests {
 
     #[test]
     fn test_http_build_query() {
-        let mut arr = crate::engine::types::PhpArray::new();
+        let mut arr = crate::php::kit::PhpArray::new();
         let ks = Box::new(string_init("name", false));
         let _ =
-            crate::engine::hash::hash_add_or_update(&mut arr, Some(&*ks), 0, string_val("John"), 0);
+            crate::php::kit::hash_add_or_update(&mut arr, Some(&*ks), 0, string_val("John"), 0);
         let ks2 = Box::new(string_init("age", false));
-        let _ = crate::engine::hash::hash_add_or_update(
+        let _ = crate::php::kit::hash_add_or_update(
             &mut arr,
             Some(&*ks2),
             0,

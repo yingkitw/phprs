@@ -2,8 +2,8 @@
 //!
 //! PHP math functions implementation
 
-use crate::engine::operators::{zval_get_double, zval_get_long};
-use crate::engine::types::{PhpType, PhpValue, Val};
+use crate::php::kit::{zval_get_double, zval_get_long};
+use crate::php::kit::{PhpType, PhpValue, Val};
 use std::f64::consts::{E, PI};
 
 pub fn math_abs(args: &[Val]) -> Result<Val, String> {

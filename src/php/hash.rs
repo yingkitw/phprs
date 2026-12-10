@@ -2,8 +2,8 @@
 //!
 //! PHP hash functions implementation
 
-use crate::engine::operators::zval_get_string;
-use crate::engine::types::{PhpType, PhpValue, Val};
+use crate::php::kit::zval_get_string;
+use crate::php::kit::{PhpType, PhpValue, Val};
 use sha2::{Digest, Sha256, Sha512};
 use std::fmt::Write;
 
@@ -15,7 +15,7 @@ pub fn hash_md5(args: &[Val]) -> Result<Val, String> {
     let input = zval_get_string(&args[0]).as_str().to_string();
     let digest = md5_hash(input.as_bytes());
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(&digest, false))),
+        PhpValue::String(Box::new(crate::php::kit::string_init(&digest, false))),
         PhpType::String,
     ))
 }
@@ -28,7 +28,7 @@ pub fn hash_sha1(args: &[Val]) -> Result<Val, String> {
     let input = zval_get_string(&args[0]).as_str().to_string();
     let digest = sha1_hash(input.as_bytes());
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(&digest, false))),
+        PhpValue::String(Box::new(crate::php::kit::string_init(&digest, false))),
         PhpType::String,
     ))
 }
@@ -49,7 +49,7 @@ pub fn hash_sha256(args: &[Val]) -> Result<Val, String> {
     }
 
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(&hex, false))),
+        PhpValue::String(Box::new(crate::php::kit::string_init(&hex, false))),
         PhpType::String,
     ))
 }
@@ -70,7 +70,7 @@ pub fn hash_sha512(args: &[Val]) -> Result<Val, String> {
     }
 
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(&hex, false))),
+        PhpValue::String(Box::new(crate::php::kit::string_init(&hex, false))),
         PhpType::String,
     ))
 }
@@ -87,14 +87,14 @@ pub fn hash_generic(args: &[Val]) -> Result<Val, String> {
         "md5" => {
             let digest = md5_hash(data.as_bytes());
             Ok(Val::new(
-                PhpValue::String(Box::new(crate::engine::string::string_init(&digest, false))),
+                PhpValue::String(Box::new(crate::php::kit::string_init(&digest, false))),
                 PhpType::String,
             ))
         }
         "sha1" => {
             let digest = sha1_hash(data.as_bytes());
             Ok(Val::new(
-                PhpValue::String(Box::new(crate::engine::string::string_init(&digest, false))),
+                PhpValue::String(Box::new(crate::php::kit::string_init(&digest, false))),
                 PhpType::String,
             ))
         }
@@ -108,7 +108,7 @@ pub fn hash_generic(args: &[Val]) -> Result<Val, String> {
                 write!(&mut hex, "{:02x}", byte).unwrap();
             }
             Ok(Val::new(
-                PhpValue::String(Box::new(crate::engine::string::string_init(&hex, false))),
+                PhpValue::String(Box::new(crate::php::kit::string_init(&hex, false))),
                 PhpType::String,
             ))
         }
@@ -122,7 +122,7 @@ pub fn hash_generic(args: &[Val]) -> Result<Val, String> {
                 write!(&mut hex, "{:02x}", byte).unwrap();
             }
             Ok(Val::new(
-                PhpValue::String(Box::new(crate::engine::string::string_init(&hex, false))),
+                PhpValue::String(Box::new(crate::php::kit::string_init(&hex, false))),
                 PhpType::String,
             ))
         }
@@ -138,7 +138,7 @@ pub fn base64_encode(args: &[Val]) -> Result<Val, String> {
     let input = zval_get_string(&args[0]).as_str().to_string();
     let encoded = base64_encode_bytes(input.as_bytes());
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(
+        PhpValue::String(Box::new(crate::php::kit::string_init(
             &encoded, false,
         ))),
         PhpType::String,
@@ -153,7 +153,7 @@ pub fn base64_decode(args: &[Val]) -> Result<Val, String> {
     let input = zval_get_string(&args[0]).as_str().to_string();
     match base64_decode_bytes(input.as_str()) {
         Ok(decoded) => Ok(Val::new(
-            PhpValue::String(Box::new(crate::engine::string::string_init(
+            PhpValue::String(Box::new(crate::php::kit::string_init(
                 &String::from_utf8_lossy(&decoded),
                 false,
             ))),
@@ -372,7 +372,7 @@ pub fn hash_hmac(args: &[Val]) -> Result<Val, String> {
     let data_str = data.as_str().to_string();
     let key = zval_get_string(&args[2]);
     let key_str = key.as_str().to_string();
-    let _binary = args.len() > 3 && crate::engine::operators::zval_get_bool(&args[3]);
+    let _binary = args.len() > 3 && crate::php::kit::zval_get_bool(&args[3]);
 
     let result = match algo.to_lowercase().as_str() {
         "md5" => hmac_md5(data_str.as_bytes(), key_str.as_bytes()),
@@ -383,7 +383,7 @@ pub fn hash_hmac(args: &[Val]) -> Result<Val, String> {
     };
 
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(&result, false))),
+        PhpValue::String(Box::new(crate::php::kit::string_init(&result, false))),
         PhpType::String,
     ))
 }
@@ -505,7 +505,7 @@ pub fn random_bytes(args: &[Val]) -> Result<Val, String> {
         return Err("random_bytes() expects 1 argument".to_string());
     }
 
-    let length = crate::engine::operators::zval_get_long(&args[0]) as usize;
+    let length = crate::php::kit::zval_get_long(&args[0]) as usize;
     if length == 0 {
         return Err("random_bytes(): Argument #1 ($length) must be greater than 0".to_string());
     }
@@ -514,7 +514,7 @@ pub fn random_bytes(args: &[Val]) -> Result<Val, String> {
     getrandom::getrandom(&mut bytes).map_err(|e| format!("random_bytes(): {}", e))?;
 
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(
+        PhpValue::String(Box::new(crate::php::kit::string_init(
             &String::from_utf8_lossy(&bytes),
             false,
         ))),
@@ -528,8 +528,8 @@ pub fn random_int(args: &[Val]) -> Result<Val, String> {
         return Err("random_int() expects 2 arguments".to_string());
     }
 
-    let min = crate::engine::operators::zval_get_long(&args[0]);
-    let max = crate::engine::operators::zval_get_long(&args[1]);
+    let min = crate::php::kit::zval_get_long(&args[0]);
+    let max = crate::php::kit::zval_get_long(&args[1]);
 
     if min > max {
         return Err(
@@ -559,9 +559,9 @@ pub fn password_hash(args: &[Val]) -> Result<Val, String> {
     // Default cost is 10
     let cost = if args.len() > 2 {
         if let PhpValue::Array(ref opts) = args[2].value {
-            let key = crate::engine::string::string_init("cost", false);
-            if let Some(v) = crate::engine::hash::hash_find(opts, &key) {
-                crate::engine::operators::zval_get_long(v) as u32
+            let key = crate::php::kit::string_init("cost", false);
+            if let Some(v) = crate::php::kit::hash_find(opts, &key) {
+                crate::php::kit::zval_get_long(v) as u32
             } else {
                 10
             }
@@ -580,7 +580,7 @@ pub fn password_hash(args: &[Val]) -> Result<Val, String> {
     // bcrypt format: $2y$${cost}$salt22chars
     let salt_str = &salt_b64[..22];
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(
+        PhpValue::String(Box::new(crate::php::kit::string_init(
             &format!("$2y${:02}${}", cost, salt_str),
             false,
         ))),
@@ -644,7 +644,7 @@ pub fn bin2hex(args: &[Val]) -> Result<Val, String> {
     }
 
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(&hex, false))),
+        PhpValue::String(Box::new(crate::php::kit::string_init(&hex, false))),
         PhpType::String,
     ))
 }
@@ -669,7 +669,7 @@ pub fn hex2bin(args: &[Val]) -> Result<Val, String> {
     }
 
     Ok(Val::new(
-        PhpValue::String(Box::new(crate::engine::string::string_init(
+        PhpValue::String(Box::new(crate::php::kit::string_init(
             &String::from_utf8_lossy(&result),
             false,
         ))),
@@ -680,12 +680,12 @@ pub fn hex2bin(args: &[Val]) -> Result<Val, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::operators::zval_get_long;
+    use crate::php::kit::zval_get_long;
 
     #[test]
     fn test_md5() {
         let result = hash_md5(&[Val::new(
-            PhpValue::String(Box::new(crate::engine::string::string_init("hello", false))),
+            PhpValue::String(Box::new(crate::php::kit::string_init("hello", false))),
             PhpType::String,
         )])
         .unwrap();
@@ -695,7 +695,7 @@ mod tests {
     #[test]
     fn test_sha1() {
         let result = hash_sha1(&[Val::new(
-            PhpValue::String(Box::new(crate::engine::string::string_init("hello", false))),
+            PhpValue::String(Box::new(crate::php::kit::string_init("hello", false))),
             PhpType::String,
         )])
         .unwrap();
@@ -705,7 +705,7 @@ mod tests {
     #[test]
     fn test_base64() {
         let encoded = base64_encode(&[Val::new(
-            PhpValue::String(Box::new(crate::engine::string::string_init(
+            PhpValue::String(Box::new(crate::php::kit::string_init(
                 "hello world",
                 false,
             ))),
@@ -715,7 +715,7 @@ mod tests {
         assert_eq!(zval_get_string(&encoded).as_str(), "aGVsbG8gd29ybGQ=");
 
         let decoded = base64_decode(&[Val::new(
-            PhpValue::String(Box::new(crate::engine::string::string_init(
+            PhpValue::String(Box::new(crate::php::kit::string_init(
                 "aGVsbG8gd29ybGQ=",
                 false,
             ))),
@@ -729,11 +729,11 @@ mod tests {
     fn test_hash_md5_algo() {
         let h = hash_generic(&[
             Val::new(
-                PhpValue::String(Box::new(crate::engine::string::string_init("md5", false))),
+                PhpValue::String(Box::new(crate::php::kit::string_init("md5", false))),
                 PhpType::String,
             ),
             Val::new(
-                PhpValue::String(Box::new(crate::engine::string::string_init("test", false))),
+                PhpValue::String(Box::new(crate::php::kit::string_init("test", false))),
                 PhpType::String,
             ),
         ])
@@ -745,17 +745,17 @@ mod tests {
     fn test_hash_hmac_sha256() {
         let h = hash_hmac(&[
             Val::new(
-                PhpValue::String(Box::new(crate::engine::string::string_init(
+                PhpValue::String(Box::new(crate::php::kit::string_init(
                     "sha256", false,
                 ))),
                 PhpType::String,
             ),
             Val::new(
-                PhpValue::String(Box::new(crate::engine::string::string_init("data", false))),
+                PhpValue::String(Box::new(crate::php::kit::string_init("data", false))),
                 PhpType::String,
             ),
             Val::new(
-                PhpValue::String(Box::new(crate::engine::string::string_init(
+                PhpValue::String(Box::new(crate::php::kit::string_init(
                     "secret", false,
                 ))),
                 PhpType::String,
@@ -768,14 +768,14 @@ mod tests {
     #[test]
     fn test_crc32_bin2hex_hex2bin_roundtrip() {
         let c = crc32(&[Val::new(
-            PhpValue::String(Box::new(crate::engine::string::string_init("abc", false))),
+            PhpValue::String(Box::new(crate::php::kit::string_init("abc", false))),
             PhpType::String,
         )])
         .unwrap();
         assert_ne!(zval_get_long(&c), 0);
 
         let hx = bin2hex(&[Val::new(
-            PhpValue::String(Box::new(crate::engine::string::string_init("Hi", false))),
+            PhpValue::String(Box::new(crate::php::kit::string_init("Hi", false))),
             PhpType::String,
         )])
         .unwrap();

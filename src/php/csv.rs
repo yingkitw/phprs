@@ -2,24 +2,8 @@
 //!
 //! PHP CSV functions: str_getcsv, fgetcsv, fputcsv
 
-use crate::engine::operators::zval_get_string;
-use crate::engine::string::string_init;
-use crate::engine::types::{PhpType, PhpValue, Val};
-
-fn string_val(s: &str) -> Val {
-    Val::new(
-        PhpValue::String(Box::new(string_init(s, false))),
-        PhpType::String,
-    )
-}
-
-fn make_array(values: Vec<Val>) -> Val {
-    let mut arr = crate::engine::types::PhpArray::new();
-    for (i, val) in values.into_iter().enumerate() {
-        let _ = crate::engine::hash::hash_add_or_update(&mut arr, None, i as u64, val, 0);
-    }
-    Val::new(PhpValue::Array(Box::new(arr)), PhpType::Array)
-}
+use crate::php::kit::zval_get_string;
+use crate::php::kit::{list, string_val, PhpType, PhpValue, Val};
 
 /// Parse a CSV line into fields.
 /// Handles enclosures, escapes, and empty fields.
@@ -127,7 +111,7 @@ pub fn str_getcsv(args: &[Val]) -> Result<Val, String> {
     // PHP's str_getcsv only parses the first line
     let line = input.lines().next().unwrap_or(&input);
     let fields = parse_csv_line(line, delimiter, enclosure, escape);
-    Ok(make_array(
+    Ok(list(
         fields.into_iter().map(|s| string_val(&s)).collect(),
     ))
 }
@@ -168,7 +152,7 @@ pub fn fgetcsv(args: &[Val]) -> Result<Val, String> {
 
     let line = content.lines().next().unwrap_or("");
     let fields = parse_csv_line(line, delimiter, enclosure, escape);
-    Ok(make_array(
+    Ok(list(
         fields.into_iter().map(|s| string_val(&s)).collect(),
     ))
 }
@@ -240,6 +224,7 @@ pub fn fputcsv(args: &[Val]) -> Result<Val, String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::php::kit::{string_init};
     use super::*;
 
     #[test]
@@ -326,9 +311,9 @@ mod tests {
         let _ = std::fs::remove_file(path_str);
 
         // Build array
-        let mut arr = crate::engine::types::PhpArray::new();
+        let mut arr = crate::php::kit::PhpArray::new();
         let ks1 = Box::new(string_init("0", false));
-        let _ = crate::engine::hash::hash_add_or_update(
+        let _ = crate::php::kit::hash_add_or_update(
             &mut arr,
             Some(&*ks1),
             0,
@@ -336,7 +321,7 @@ mod tests {
             0,
         );
         let ks2 = Box::new(string_init("1", false));
-        let _ = crate::engine::hash::hash_add_or_update(
+        let _ = crate::php::kit::hash_add_or_update(
             &mut arr,
             Some(&*ks2),
             0,

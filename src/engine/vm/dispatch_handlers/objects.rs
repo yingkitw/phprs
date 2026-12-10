@@ -64,6 +64,28 @@ pub fn execute_new_obj(op: &Op, execute_data: &mut ExecuteData) -> Result<ExecRe
     let class_name = crate::engine::operators::zval_get_string(&class_name_val);
     let cn = class_name.as_str();
 
+    // Autoload (PHP semantics): instantiating an unknown class walks the
+    // spl_autoload_register chain; each loader is invoked with the class
+    // name until one of them defines the class. Built-in classes are known
+    // without a class-table entry, so they never trigger autoloading.
+    if !execute_data.class_table.contains_key(cn)
+        && !class_methods::builtin_class_names().any(|n| n == cn)
+        && !crate::engine::vm::exception_dispatch::is_standard_throwable(cn)
+        && !execute_data.autoload_functions.is_empty()
+    {
+        let loaders = execute_data.autoload_functions.clone();
+        for loader in loaders {
+            let arg = Val::new(
+                PhpValue::String(Box::new(string_init(cn, false))),
+                PhpType::String,
+            );
+            let _ = crate::engine::vm::callable::invoke_user_function(execute_data, &loader, &[arg]);
+            if execute_data.class_table.contains_key(cn) {
+                break;
+            }
+        }
+    }
+
     let mut obj = crate::engine::types::PhpObject::new(cn);
     if let Some(ce) = execute_data.class_table.get(cn) {
         for (prop_name, prop_val) in &ce.default_properties {

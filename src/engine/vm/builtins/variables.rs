@@ -454,7 +454,25 @@ pub(crate) fn dispatch(
                 return Err("trigger_error() expects at least 1 argument".into());
             }
             let msg = crate::engine::operators::zval_get_string(&args[0]);
-            eprintln!("PHP User Error: {}", msg.as_str());
+            // PHP semantics: a user error handler registered via
+            // set_error_handler intercepts the diagnostic (errno, errstr).
+            if let Some(handler) = vm.error_handler.clone() {
+                let errno = Val::new(PhpValue::Long(256), PhpType::Long); // E_USER_ERROR
+                let errstr = Val::new(
+                    PhpValue::String(Box::new(crate::engine::string::string_init(
+                        msg.as_str(),
+                        false,
+                    ))),
+                    PhpType::String,
+                );
+                let _ = crate::engine::vm::callable::invoke_user_function(
+                    vm,
+                    &handler,
+                    &[errno, errstr],
+                );
+            } else {
+                eprintln!("PHP User Error: {}", msg.as_str());
+            }
             Ok(Some(bool_val(true)))
         }
         "set_include_path" => Ok(Some(string_val(""))),

@@ -7,7 +7,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::engine::types::PhpArray;
+use crate::php::kit::PhpArray;
 use std::sync::{Mutex, OnceLock};
 
 /// PHP core globals
