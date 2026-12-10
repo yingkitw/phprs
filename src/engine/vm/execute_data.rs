@@ -448,7 +448,7 @@ impl ExecuteData {
     /// scope slot.
     ///
     /// Handlers use this to read or update a container **in place**: going
-    /// through [`resolve_operand`] copies the whole array, which turns
+    /// through `resolve_operand` copies the whole array, which turns
     /// `for (...) { $a[$k] = $v; }` into O(n²).
     pub fn scope_value_mut(&mut self, operand: &Val) -> Option<&mut Val> {
         if is_temp_ref(operand)
